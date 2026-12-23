@@ -1,11 +1,11 @@
 -- Startup errors are reported even if construction fails before the window opens.
 local startupWindow,settingsStartupWindow
 local startupOk,startupError=xpcall(function()
---// nine eyes v2.308 | by eye.9
+--// nine eyes v2.309 | by eye.9
 --// NineUI, ESP, Death Counter, FPS and network controls
 
 --// ================= SETTINGS =================
-local SCRIPT_VERSION = "2.308"
+local SCRIPT_VERSION = "2.309"
 local CONFIG_VERSION = 16
 
 local Settings = {
@@ -2290,7 +2290,7 @@ local uiTranslations={
 
 -- NineUI is loaded separately from the repository. Pin the rollback commit
 -- so a cached main URL cannot serve an incompatible API.
-local uiUrl="https://raw.githubusercontent.com/eye-9/nineUI/10449864f76506e9751a956c590e26084ec9f760/NineUI.lua"
+local uiUrl="https://raw.githubusercontent.com/eye-9/nineUI/ac564d7d1d8153f53f8dec787291495bf19d16fd/NineUI.lua"
 local uiChunk,uiError=loadstring(game:HttpGet(uiUrl))
 assert(uiChunk,uiError)
 local NineUI=uiChunk()
