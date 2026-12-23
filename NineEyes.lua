@@ -1,11 +1,11 @@
 -- Startup errors are reported even if construction fails before the window opens.
 local startupWindow,settingsStartupWindow
 local startupOk,startupError=xpcall(function()
---// nine eyes v2.300 | by eye.9
+--// nine eyes v2.304 | by eye.9
 --// NineUI, ESP, Death Counter, FPS and network controls
 
 --// ================= SETTINGS =================
-local SCRIPT_VERSION = "2.300"
+local SCRIPT_VERSION = "2.304"
 local CONFIG_VERSION = 16
 
 local Settings = {
@@ -22,6 +22,7 @@ local Settings = {
     -- Highlight
     Highlight_Enabled=false, Highlight_FillColor=Color3.fromRGB(255,60,60), Highlight_OutlineColor=Color3.fromRGB(255,60,60),
     Highlight_Transparency=0.5, Highlight_OutlineOpacity=1, Highlight_DepthMode="AlwaysOnTop",
+    Chams_Mode="Solid", Chams_Material="SmoothPlastic", Chams_Opacity=1, Chams_Outline=true,
     AdaptiveESP_Enabled=false, AdaptiveESP_Distance=250,
     -- Distance
     Distance_Enabled=false, Distance_Color=Color3.fromRGB(255,255,255), Distance_Size=12, Distance_Unit="m",
@@ -211,7 +212,8 @@ local function ESP(plr)
         sk_la=NewLine(1,Settings.Skeleton_Color), sk_ra=NewLine(1,Settings.Skeleton_Color),
         sk_ll=NewLine(1,Settings.Skeleton_Color), sk_rl=NewLine(1,Settings.Skeleton_Color),
         disttext=NewText(Settings.Distance_Size,Settings.Distance_Color),
-        arrow=NewText(16,Settings.Arrow_Color),
+        arrow=NewLine(1,Settings.Arrow_Color),
+        arrow2=NewLine(1,Settings.Arrow_Color), arrow3=NewLine(1,Settings.Arrow_Color),
     }
     for i=1,5 do
         L["hpSegmentBack"..i]=NewLine(1,Color3.new(0,0,0))
@@ -224,24 +226,78 @@ local function ESP(plr)
     local hl=nil
     ESPRegistry[plr]={Drawings=L,Highlight=nil,Connection=nil}
 
+    local visualChanges={}
+    local visualChar,visualSignature,visualConnection=nil,nil,nil
+    local visualDirty=true
+    local visualKnown=setmetatable({},{__mode="k"})
+    local function restoreVisuals()
+        for i=#visualChanges,1,-1 do
+            local e=visualChanges[i]
+            pcall(function() e[1][e[2]]=e[3] end)
+        end
+        table.clear(visualChanges)
+    end
+    local function changeVisual(obj,key,value)
+        local ok,old=pcall(function() return obj[key] end)
+        if ok and pcall(function() obj[key]=value end) then
+            table.insert(visualChanges,{obj,key,old})
+        end
+    end
+    local function updateChams()
+        local char=plr.Character
+        if char~=visualChar then
+            restoreVisuals()
+            if visualConnection then visualConnection:Disconnect(); visualConnection=nil end
+            visualChar=char; visualDirty=true; table.clear(visualKnown)
+            if char then
+                visualConnection=char.DescendantAdded:Connect(function(obj)
+                    if not visualKnown[obj] and (obj:IsA("BasePart") or obj:IsA("Decal") or obj:IsA("Texture") or obj:IsA("SurfaceAppearance")) then
+                        visualDirty=true
+                    end
+                end)
+            end
+        end
+        local solid=Settings.Highlight_Enabled and Settings.Chams_Mode=="Solid"
+        local signature=solid and table.concat({tostring(Settings.Highlight_FillColor),Settings.Chams_Material,
+            tostring(Settings.Chams_Opacity)},"/") or "off"
+        if signature==visualSignature and not visualDirty then return end
+        restoreVisuals(); visualSignature=signature; visualDirty=false
+        if not solid or not char then return end
+        local material=Enum.Material[Settings.Chams_Material] or Enum.Material.SmoothPlastic
+        local descendants=char:GetDescendants()
+        for _,obj in ipairs(descendants) do visualKnown[obj]=true end
+        for _,obj in ipairs(descendants) do
+            if obj:IsA("BasePart") and obj.Name~="HumanoidRootPart" and obj.Transparency<1 then
+                changeVisual(obj,"Color",Settings.Highlight_FillColor)
+                changeVisual(obj,"Material",material)
+                changeVisual(obj,"LocalTransparencyModifier",1-(1-obj.LocalTransparencyModifier)*math.clamp(Settings.Chams_Opacity,0,1))
+                if obj:IsA("MeshPart") then changeVisual(obj,"TextureID","") end
+            elseif obj:IsA("SpecialMesh") then changeVisual(obj,"TextureId","")
+            elseif obj:IsA("Decal") or obj:IsA("Texture") then changeVisual(obj,"Transparency",1)
+            elseif obj:IsA("SurfaceAppearance") or obj:IsA("Shirt") or obj:IsA("Pants") or obj:IsA("ShirtGraphic") then changeVisual(obj,"Parent",nil) end
+        end
+    end
+    local function cleanupChams()
+        restoreVisuals()
+        if visualConnection then visualConnection:Disconnect(); visualConnection=nil end
+        visualChar=nil; visualSignature=nil; visualDirty=true
+    end
+    ESPRegistry[plr].CleanupChams=cleanupChams
     local function ensureHL()
-        if not Settings.Highlight_Enabled then
+        if not Settings.Highlight_Enabled or not Settings.Chams_Outline then
             if hl then hl:Destroy(); hl=nil; ESPRegistry[plr].Highlight=nil end
             return
         end
         local ch=plr.Character
         if ch and (not hl or hl.Adornee~=ch) then
-            if hl then hl:Destroy(); hl=nil end
-            hl=Instance.new("Highlight")
-            hl.Adornee=ch
-            hl.Parent=ch
+            if hl then hl:Destroy() end
+            hl=Instance.new("Highlight"); hl.Adornee=ch; hl.Parent=ch
             ESPRegistry[plr].Highlight=hl
         end
         if hl then
-            hl.FillColor=Settings.Highlight_FillColor
+            hl.FillTransparency=1
             hl.OutlineColor=Settings.Highlight_OutlineColor
-            hl.FillTransparency=1-Settings.Highlight_Transparency
-            hl.OutlineTransparency=1-math.clamp(Settings.Highlight_OutlineOpacity or 1,0,1)
+            hl.OutlineTransparency=1-math.clamp(Settings.Highlight_OutlineOpacity,0,1)
             hl.DepthMode=Settings.Highlight_DepthMode=="Occluded" and Enum.HighlightDepthMode.Occluded or Enum.HighlightDepthMode.AlwaysOnTop
         end
     end
@@ -259,6 +315,15 @@ local function ESP(plr)
             local distance=hrp and (origin-hrp.Position).Magnitude or math.huge
             local detailScale=Settings.AdaptiveESP_Enabled and
                 math.clamp(Settings.AdaptiveESP_Distance/math.max(distance,1),0.7,1) or 1
+            if Settings.AdaptiveESP_Enabled and distance>Settings.AdaptiveESP_Distance then
+                Visibility(false,L)
+                for _,d in ipairs(L.corners) do d.Visible=false end
+                for _,d in ipairs(L.cornerBlack) do d.Visible=false end
+                if hl then hl.Enabled=false end
+                if visualChar or #visualChanges>0 then cleanupChams() end
+                return
+            end
+            updateChams()
             ensureHL()
             if hl then hl.Enabled=Settings.Highlight_Enabled end
             if ch and hum and hrp and hd and hum.Health>0 then
@@ -445,24 +510,28 @@ local function ESP(plr)
                         L.disttext.Position=Vector2.new(HP.X-DY,boxBot+4)
                         L.disttext.Visible=true
                     else L.disttext.Visible=false end
-                    L.arrow.Visible=false
+                    L.arrow.Visible=false; L.arrow2.Visible=false; L.arrow3.Visible=false
                 else
                     Visibility(false,L)
                     for _,d in ipairs(L.corners) do d.Visible=false end
                     for _,d in ipairs(L.cornerBlack) do d.Visible=false end
                     if Settings.Arrow_Enabled then
-                        local delta=hrp.Position-cam.CFrame.Position
-                        if delta.Magnitude<0.001 then L.arrow.Visible=false; return end
-                        local dir=delta.Unit
-                        local camLook=cam.CFrame.LookVector
-                        local screenCenter=Vector2.new(cam.ViewportSize.X/2,cam.ViewportSize.Y/2)
-                        local right=camLook:Cross(Vector3.new(0,1,0))
-                        local dotR=dir:Dot(right); local dotU=dir:Dot(Vector3.new(0,1,0))
-                        local angle=math.atan2(dotR,-dotU); local R=Settings.Arrow_Radius
-                        local pos=screenCenter+Vector2.new(math.sin(angle)*R,-math.cos(angle)*R)
-                        L.arrow.Text="▲"; L.arrow.Size=math.max(8,math.round(Settings.Arrow_Size*detailScale))
-                        L.arrow.Color=Settings.Arrow_Color; L.arrow.Position=pos; L.arrow.Visible=true
-                    else L.arrow.Visible=false end
+                        local rel=cam.CFrame:PointToObjectSpace(hrp.Position)
+                        local dir=Vector2.new(rel.X,-rel.Y)
+                        if dir.Magnitude<0.001 then dir=Vector2.new(0,1) else dir=dir.Unit end
+                        local center=cam.ViewportSize*0.5
+                        local pos=center+dir*Settings.Arrow_Radius
+                        local size=Settings.Arrow_Size*detailScale
+                        local side=Vector2.new(-dir.Y,dir.X)
+                        local tip=pos+dir*size
+                        local left=pos-dir*size*0.65+side*size*0.65
+                        local right=pos-dir*size*0.65-side*size*0.65
+                        local lines={{L.arrow,tip,left},{L.arrow2,left,right},{L.arrow3,right,tip}}
+                        for _,line in ipairs(lines) do
+                            line[1].From=line[2]; line[1].To=line[3]
+                            line[1].Color=Settings.Arrow_Color; line[1].Thickness=2; line[1].Visible=true
+                        end
+                    end
                 end
             else
                 Visibility(false,L)
@@ -482,6 +551,7 @@ track(Players.PlayerRemoving:Connect(function(p)
     local entry=ESPRegistry[p]
     if not entry then return end
     if entry.Connection then untrack(entry.Connection) end
+    if entry.CleanupChams then pcall(entry.CleanupChams) end
     if entry.Highlight then pcall(function() entry.Highlight:Destroy() end) end
     for _,drawing in pairs(entry.Drawings or {}) do
         pcall(function() drawing.Visible=false; drawing:Remove() end)
@@ -1890,6 +1960,23 @@ local uiTranslations={
     ["Skeleton"]="Скелет",
     ["Skeleton Color"]="Цвет скелета",
     ["Highlight"]="Подсветка",
+    ["Chams"]="Чамсы",
+    ["Enable Chams"]="Включить чамсы",
+    ["Material mode"]="Режим текстуры",
+    ["Material"]="Материал",
+    ["Solid"]="Однотонный",
+    ["Original"]="Оригинал",
+    ["SmoothPlastic"]="Гладкий пластик",
+    ["Plastic"]="Пластик",
+    ["Metal"]="Металл",
+    ["Model Color"]="Цвет модели",
+    ["Model Opacity"]="Непрозрачность модели",
+    ["Outline"]="Контур",
+    ["Outline Color"]="Цвет контура",
+    ["Outline Opacity"]="Непрозрачность контура",
+    ["Depth Mode"]="Режим глубины",
+    ["AlwaysOnTop"]="Поверх объектов",
+    ["Occluded"]="За объектами",
     ["Highlight Fill"]="Заливка",
     ["Highlight Outline"]="Контур подсветки",
     ["Highlight Opacity"]="Непрозрачность подсветки",
@@ -2061,7 +2148,7 @@ local uiTranslations={
 
 -- NineUI is loaded separately from the repository. Pin the rollback commit
 -- so a cached main URL cannot serve an incompatible API.
-local uiUrl="https://raw.githubusercontent.com/eye-9/nineUI/9d4be296d09e8e31598bda6a7667d5ef47c7d1f1/NineUI.lua"
+local uiUrl="https://raw.githubusercontent.com/eye-9/nineUI/83d15179cb52586b300d08036c3c2986ac07547e/NineUI.lua"
 local uiChunk,uiError=loadstring(game:HttpGet(uiUrl))
 assert(uiChunk,uiError)
 local NineUI=uiChunk()
@@ -2210,7 +2297,6 @@ end
 local mainPage=page("Main")
 local playerListPage=page("Player List","users")
 local espPage=page("ESP")
-local detectionPage=page("Detection")
 local dcPage=page("Misc")
 local fpsPage=page("Optimization")
 local customPage=page("Customization")
@@ -2234,6 +2320,8 @@ settingsShade.ZIndex=1
 settingsShade.Parent=settingsRoot
 local settingsPanel=settingsRoot:FindFirstChildOfClass("Frame")
 if settingsPanel then settingsPanel.ZIndex=2 end
+local startPreview,hideSettings
+do
 -- A lightweight preview mirrors the main window's current appearance.
 local previewActive=false
 local previewGeneration=0
@@ -2440,7 +2528,7 @@ local function updatePreview()
     screenMenu.BackgroundColor3=colors[2]
     screenMenuStroke.Color=a.Border
 end
-local function startPreview()
+startPreview=function()
     if not settingsWindow.NoticePreview then
         local ok,frame,update=pcall(function() return Window:CreateNotificationPreview(previewScroll,Settings.UINotificationPreviewKind or "Info") end)
         if ok and frame then
@@ -2461,12 +2549,14 @@ local function startPreview()
         end
     end)
 end
-local function hideSettings()
+hideSettings=function()
     previewActive=false; previewGeneration=previewGeneration+1
     settingsWindow:SetVisible(false)
     settingsWindow.Gui.Enabled=false
 end
 settingsWindow.RequestUnload=hideSettings
+
+end
 local function openSocial(url)
     if type(url)~="string" or url=="" then
         notify("Discord invite is not configured.","Warning"); return
@@ -2576,6 +2666,7 @@ local mainGraphLabel=addLabel(liveInfo,"FPS graph: collecting samples...")
 addButton(infoSec,"Reconnect",function() Lat.Reconnect() end,true)
 
 -- ESP controls, wired directly to the existing Settings table.
+do
 local boxSec=section(espPage,"Box ESP","Left")
 addToggle(boxSec,"Enable Box",function() return Settings.Box_Enabled end,function(v) Settings.Box_Enabled=v; if studio.updatePreview then studio.updatePreview() end end,"esp/box",true)
 addColor(boxSec,"Box Color",function() return Settings.Box_Color end,function(v) Settings.Box_Color=v; if studio.updatePreview then studio.updatePreview() end end)
@@ -2614,9 +2705,12 @@ addToggle(otherESPSec,"Skeleton",function() return Settings.Skeleton_Enabled end
 addColor(otherESPSec,"Skeleton Color",function() return Settings.Skeleton_Color end,function(v) Settings.Skeleton_Color=v; if studio.updatePreview then studio.updatePreview() end end)
 local chamsSec=section(espPage,"Chams","Right")
 addToggle(chamsSec,"Enable Chams",function() return Settings.Highlight_Enabled end,function(v) Settings.Highlight_Enabled=v; if studio.updatePreview then studio.updatePreview() end end)
-addColor(chamsSec,"Fill Color",function() return Settings.Highlight_FillColor end,function(v) Settings.Highlight_FillColor=v; if studio.updatePreview then studio.updatePreview() end end)
+addDropdown(chamsSec,"Material mode",{"Solid","Original"},function() return Settings.Chams_Mode end,function(v) Settings.Chams_Mode=v; if studio.updatePreview then studio.updatePreview() end end)
+addDropdown(chamsSec,"Material",{"SmoothPlastic","Plastic","Metal"},function() return Settings.Chams_Material end,function(v) Settings.Chams_Material=v; if studio.updatePreview then studio.updatePreview() end end)
+addColor(chamsSec,"Model Color",function() return Settings.Highlight_FillColor end,function(v) Settings.Highlight_FillColor=v; if studio.updatePreview then studio.updatePreview() end end)
+addSlider(chamsSec,"Model Opacity",0,1,0.05,function() return Settings.Chams_Opacity end,function(v) Settings.Chams_Opacity=v; if studio.updatePreview then studio.updatePreview() end end)
+addToggle(chamsSec,"Outline",function() return Settings.Chams_Outline end,function(v) Settings.Chams_Outline=v; if studio.updatePreview then studio.updatePreview() end end)
 addColor(chamsSec,"Outline Color",function() return Settings.Highlight_OutlineColor end,function(v) Settings.Highlight_OutlineColor=v; if studio.updatePreview then studio.updatePreview() end end)
-addSlider(chamsSec,"Fill Opacity",0,1,0.05,function() return Settings.Highlight_Transparency end,function(v) Settings.Highlight_Transparency=v; if studio.updatePreview then studio.updatePreview() end end)
 addSlider(chamsSec,"Outline Opacity",0,1,0.05,function() return Settings.Highlight_OutlineOpacity end,function(v) Settings.Highlight_OutlineOpacity=v; if studio.updatePreview then studio.updatePreview() end end)
 addDropdown(chamsSec,"Depth Mode",{"AlwaysOnTop","Occluded"},function() return Settings.Highlight_DepthMode end,function(v) Settings.Highlight_DepthMode=v end)
 addToggle(otherESPSec,"Offscreen Arrow",function() return Settings.Arrow_Enabled end,function(v) Settings.Arrow_Enabled=v; if studio.updatePreview then studio.updatePreview() end end)
@@ -2657,28 +2751,31 @@ espPage:SetPreview(function(host)
         track(player.CharacterAppearanceLoaded:Connect(function(character) preview:SetCharacter(character) end))
     end
     studio.updatePreview=function()
+        local inRange=not Settings.AdaptiveESP_Enabled or previewDistance<=Settings.AdaptiveESP_Distance
         local detailScale=Settings.AdaptiveESP_Enabled and math.clamp(Settings.AdaptiveESP_Distance/math.max(previewDistance,1),0.7,1) or 1
         preview:SetOptions({
             PreviewScale=1+previewDistance/200,
-            Outline=Settings.Box_Enabled,OutlineColor=Settings.Box_Color,
+            Outline=inRange and Settings.Box_Enabled,OutlineColor=Settings.Box_Color,
             BoxStyle=Settings.Box_Style,BoxSize=Settings.Box_Size_Mult,CornerLength=Settings.Box_CornerLength,
             Thickness=Settings.Box_Thickness*detailScale,Transparency=1-Settings.Box_Transparency,
-            Name=Settings.Name_Enabled,NameText=(Settings.Name_Source=="Username" and player.Name or Settings.Name_Source=="Both" and (player.DisplayName.." (@"..player.Name..")") or player.DisplayName),
+            Name=inRange and Settings.Name_Enabled,NameText=(Settings.Name_Source=="Username" and player.Name or Settings.Name_Source=="Both" and (player.DisplayName.." (@"..player.Name..")") or player.DisplayName),
             NameColor=Settings.Name_Color,NameSize=math.max(8,math.round(Settings.Name_Size*detailScale)),
             NameX=Settings.Name_OffsetX,NameY=Settings.Name_OffsetY,
             NameOutline=Settings.Name_Outline,NameFormat=Settings.Name_Format,
-            Distance=Settings.Distance_Enabled,DistanceColor=Settings.Distance_Color,
+            Distance=inRange and Settings.Distance_Enabled,DistanceColor=Settings.Distance_Color,
             DistanceSize=math.max(8,math.round(Settings.Distance_Size*detailScale)),DistanceText="24 "..Settings.Distance_Unit,
-            Health=Settings.Health_Enabled,HealthWidth=math.max(1,Settings.Health_Width*detailScale),HealthSegmented=Settings.Health_Segmented,
+            Health=inRange and Settings.Health_Enabled,HealthWidth=math.max(1,Settings.Health_Width*detailScale),HealthSegmented=Settings.Health_Segmented,
             HealthLength=Settings.Health_Fixed_Height,HealthOrientation=Settings.Health_Orientation,
             HealthX=Settings.Health_OffsetX,HealthY=Settings.Health_OffsetY,
             HealthText=Settings.Health_ShowText,HealthFormat=Settings.Health_Text_Format,
-            Highlight=Settings.Highlight_Enabled,HighlightFill=Settings.Highlight_FillColor,
+            ChamsEnabled=inRange and Settings.Highlight_Enabled,ChamsMode=Settings.Chams_Mode,ChamsColor=Settings.Highlight_FillColor,
+            ChamsMaterial=Settings.Chams_Material,ChamsOpacity=Settings.Chams_Opacity,
+            Highlight=inRange and Settings.Highlight_Enabled and Settings.Chams_Outline,HighlightFill=Settings.Highlight_FillColor,
             HighlightOutline=Settings.Highlight_OutlineColor,HighlightOpacity=Settings.Highlight_Transparency,
             HighlightOutlineOpacity=Settings.Highlight_OutlineOpacity,
-            Skeleton=Settings.Skeleton_Enabled,SkeletonColor=Settings.Skeleton_Color,
+            Skeleton=inRange and Settings.Skeleton_Enabled,SkeletonColor=Settings.Skeleton_Color,
             SkeletonThickness=Settings.Skeleton_Thickness*detailScale,
-            Tracer=Settings.Tracer_Enabled,TracerColor=Settings.Tracer_Color,
+            Tracer=inRange and Settings.Tracer_Enabled,TracerColor=Settings.Tracer_Color,
             TracerThickness=Settings.Tracer_Thickness*detailScale,TracerOrigin=Settings.Tracer_Origin
         })
     end
@@ -2686,7 +2783,9 @@ espPage:SetPreview(function(host)
 end,240,{FullHeight=true})
 table.insert(UIRefreshers,function() if studio.updatePreview then studio.updatePreview() end end)
 -- Death Counter panel.
-local dcSec=section(detectionPage,"Detection","Left")
+
+end
+local dcSec=section(dcPage,"Detection","Left")
 addToggle(dcSec,"Enable Detection",function() return Settings.DeathCounter_Enabled end,function(v) DC.Toggle(v) end)
 addToggle(dcSec,"Strong Skills Only",function() return Settings.DeathCounter_StrongOnly end,function(v) DC.SetStrongOnly(v) end)
 addColor(dcSec,"Indicator Color",function() return Settings.DeathCounter_Color end,function(v) Settings.DeathCounter_Color=v; dcUpdateSettings() end)
@@ -2785,6 +2884,7 @@ do
 end
 
 -- Existing graphics optimization toggles and presets.
+do
 local presetSec=section(fpsPage,"Presets","Left")
 addButton(presetSec,"Full Performance",function() FPS.ApplyFullPreset() end)
 addButton(presetSec,"Non-Graphics Performance",function() FPS.ApplyNonGraphicsPreset() end)
@@ -2801,6 +2901,8 @@ local function applyGraphicsPreset(name)
     for key,enabled in pairs(chosen) do if enabled and all[key] then pcall(all[key],true) end end
 end
 addDropdown(presetSec,"Graphics Preset",{"Balanced","Low Graphics","Ultra Low","Custom"},function() return Settings.FPSPreset or "Balanced" end,function(v) Settings.FPSPreset=v; applyGraphicsPreset(v) end)
+
+end
 local graphicsSec=section(fpsPage,"Graphics","Right")
 addToggle(graphicsSec,"Hide Sun",function() return FPS.State.HideSun end,FPS.ToggleHideSun)
 addToggle(graphicsSec,"Disable Local Lights",function() return FPS.State.LocalLights end,FPS.ToggleLocalLights)
@@ -2876,6 +2978,8 @@ end)
 -- Uses the working Experimental-anchor approach from v2.230, with adjustable
 -- right-shoulder framing. Do NOT replace CameraSubject: TSB/Roblox ShiftLock
 -- needs its original Humanoid camera subject to keep character facing in sync.
+local setCameraStabilization
+do
 local cameraSec=section(dcPage,"Camera")
 cameraSec:SetOrder(100000)
 local cameraStabilizationEnabled=false
@@ -2931,7 +3035,7 @@ local function unifiedCameraStep()
     camera.Focus=CFrame.new(stableFocus)
 end
 
-local function setCameraStabilization(enabled)
+setCameraStabilization=function(enabled)
     cameraStabilizationEnabled=enabled==true
     Settings.Camera_ReduceShake=cameraStabilizationEnabled
     Settings.Camera_ExperimentalAnchor=false
@@ -2963,6 +3067,8 @@ end,function(value)
     Settings.Camera_ShoulderOffset=value
 end," studs")
 addLabel(cameraSec,"Uses the v2.230 experimental camera-anchor method, but keeps the original CameraSubject untouched to preserve standard ShiftLock character rotation. Shoulder Offset moves the framing right while the mouse cursor remains centered.")
+
+end
 local hudSec=section(customPage,"HUD / Overlay Manager")
 local studioButton=hudSec:Button("Studio",function()
     if not studio.overlay then notify("Overlay editor unavailable.","Warning"); return end
@@ -3176,6 +3282,8 @@ do
 end
 
 -- World visuals: save originals once and restore them when disabled.
+local hideSkybox,restoreWorld
+do
 local worldSec=section(customPage,"Lighting / Skybox","Left")
 local worldState={Enabled=Settings.WorldVisualsEnabled==true,Original=nil,HiddenSky=false,SavedSkies={}}
 local function captureWorld()
@@ -3184,7 +3292,7 @@ local function captureWorld()
         OutdoorAmbient=Lighting.OutdoorAmbient,FogStart=Lighting.FogStart,FogEnd=Lighting.FogEnd,
         FogColor=Lighting.FogColor,GlobalShadows=Lighting.GlobalShadows}
 end
-local function hideSkybox(enabled)
+hideSkybox=function(enabled)
     Settings.WorldHideSkybox=enabled==true
     if enabled then
         if not worldState.HiddenSky then
@@ -3199,7 +3307,7 @@ local function hideSkybox(enabled)
         worldState.SavedSkies={}; worldState.HiddenSky=false
     end
 end
-local function restoreWorld()
+restoreWorld=function()
     Settings.WorldVisualsEnabled=false
     if not worldState.Original then
         worldState.Enabled=false
@@ -3272,6 +3380,8 @@ applySavedWorldVisuals=function()
 end
 
 -- Player List: one searchable dropdown, per-player colors and friend highlighting.
+
+end
 local friendHighlights={}
 local function storedPlayerColor(map,userId,fallback)
     local data=type(map)=="table" and map[tostring(userId)] or nil
@@ -4098,6 +4208,7 @@ local function unloadScript()
         uiNode=uiNode.Parent
     end
     Unloaded=true
+    for _,entry in pairs(ESPRegistry) do if entry.CleanupChams then pcall(entry.CleanupChams) end end
     if studio.avatarCleanup then pcall(studio.avatarCleanup) end
     if studio.overlay then pcall(function() studio.overlay:Destroy() end); studio.overlay=nil end
     pcall(function()
