@@ -1,11 +1,11 @@
 -- Startup errors are reported even if construction fails before the window opens.
 local startupWindow,settingsStartupWindow
 local startupOk,startupError=xpcall(function()
---// nine eyes v2.304 | by eye.9
+--// nine eyes v2.305 | by eye.9
 --// NineUI, ESP, Death Counter, FPS and network controls
 
 --// ================= SETTINGS =================
-local SCRIPT_VERSION = "2.304"
+local SCRIPT_VERSION = "2.305"
 local CONFIG_VERSION = 16
 
 local Settings = {
@@ -23,6 +23,10 @@ local Settings = {
     Highlight_Enabled=false, Highlight_FillColor=Color3.fromRGB(255,60,60), Highlight_OutlineColor=Color3.fromRGB(255,60,60),
     Highlight_Transparency=0.5, Highlight_OutlineOpacity=1, Highlight_DepthMode="AlwaysOnTop",
     Chams_Mode="Solid", Chams_Material="SmoothPlastic", Chams_Opacity=1, Chams_Outline=true,
+    Chams_KeepClothing=false, Chams_KeepHead=false,
+    Health_Background=Color3.fromRGB(18,20,24), Health_BorderColor=Color3.fromRGB(12,14,16), Health_BorderWidth=1,
+    Health_LowColor=Color3.fromRGB(245,75,75), Health_HighColor=Color3.fromRGB(80,220,130),
+    Preview_BackgroundTop=Color3.fromRGB(32,37,44), Preview_BackgroundBottom=Color3.fromRGB(22,26,32), Preview_Health=100,
     AdaptiveESP_Enabled=false, AdaptiveESP_Distance=250,
     -- Distance
     Distance_Enabled=false, Distance_Color=Color3.fromRGB(255,255,255), Distance_Size=12, Distance_Unit="m",
@@ -36,8 +40,10 @@ local Settings = {
     DeathCounter_Offset=2.5, DeathCounter_StrongOnly=true,
     -- HUD / Overlay. Positions are normalized (0..1) and are saved in every config.
     Overlay_Enabled=true, Overlay_ShowFPS=true, Overlay_ShowMS=true, Overlay_ShowHP=false,
-    Overlay_ShowHPBar=true, Overlay_ShowHPText=false, Overlay_ShowWatermark=true,
+    Overlay_ShowHPBar=false, Overlay_ShowHPText=false, Overlay_ShowWatermark=true,
     Overlay_FPSColor=Color3.fromRGB(255,255,255), Overlay_MSColor=Color3.fromRGB(255,255,255),
+    Overlay_HPStyleVersion=1, Overlay_HPLowColor=Color3.fromRGB(245,75,75), Overlay_HPBackground=Color3.fromRGB(18,20,24),
+    Overlay_HPBorderColor=Color3.fromRGB(12,14,16), Overlay_HPBorderWidth=1,
     Overlay_HPColor=Color3.fromRGB(80,220,130), Overlay_WatermarkColor=Color3.fromRGB(220,220,220),
     Overlay_Size=12, Overlay_FPSSize=13, Overlay_PingSize=13, Overlay_HPSize=13, Overlay_WatermarkSize=12,
     Overlay_FPS_X=0.02, Overlay_FPS_Y=0.86, Overlay_Ping_X=0.02, Overlay_Ping_Y=0.90,
@@ -61,7 +67,7 @@ local Settings = {
     -- UI
     UIScale=1.0, UIOpacity=1.0, MenuWidth=1120, MenuHeight=760, SectionScale=1.0, FastMode=false, Theme="Monochrome", UIAccentColor=Color3.fromRGB(222,222,222),
     FPSLimitEnabled=false, FPSLimit=144, AnimationChoice="Animation1", AnimationKey="None", AnimationStopWithF=true, AnimationOverride=false, AnimationHand="Right", AnimationRobotId="114782560541563", AnimationRightId="98825374512836", AnimationLeftId="123882387860634", AnimationHandstandId="93985831864495",
-    AnimationLaughId="129423131", AnimationPointId="128853357", AnimationSpeed=1, AnimationLoop="Auto",
+    AnimationLaughId="129423131", AnimationPointId="128853357", AnimationSpeed=1, AnimationLoop="Loop",
     Box_CornerLength=0.28, Health_Segmented=false, Name_Source="DisplayName",
     Latency_ReduceMotion=false, Latency_PerformanceGuard=false,
     UIAdaptiveUpdates=false, UIAdaptiveAnimations=false, UILowLatency=false,
@@ -73,7 +79,7 @@ local Settings = {
     DetachedTabGeometry={}, DetachedTabOverlay={}, SectionWidth=100, SectionHeight=100,
     PlayerHighlightUserIds={}, PlayerHighlightColors={}, PlayerNameColors={}, ConfiguredPlayers={}, PlayerTracers={}, PlayerTracerColors={},
     ToggleKey=Enum.KeyCode.K, Reconnect_Key=nil,
-    Camera_ReduceShake=false, Camera_ExperimentalAnchor=false, Camera_ShoulderOffset=1.5,
+    Camera_ReduceShake=false, Camera_ExperimentalAnchor=false, Camera_ShoulderOffset=1.5, Camera_FOVEnabled=false, Camera_FOV=70,
     WorldPreset="Clean Day", WorldVisualsEnabled=false, WorldHideSkybox=false, WorldBrightness=2, CustomSkyboxAssetId="",
     PlayerHighlightColor=Color3.fromRGB(80,170,255), FriendHighlightColor=Color3.fromRGB(80,220,150), HighlightFriends=false,
     FriendColors=false, DeathCounter_ShowNames=false, DeathCounter_StrongColor=Color3.fromRGB(255,75,65), DeathCounter_WeakColor=Color3.fromRGB(255,190,70),
@@ -204,7 +210,8 @@ local function ESP(plr)
         box=NewQuad(Settings.Box_Thickness,Settings.Box_Color),
         cornerBlack={NewLine(Settings.Box_Thickness*2,Color3.new(0,0,0)),NewLine(Settings.Box_Thickness*2,Color3.new(0,0,0)),NewLine(Settings.Box_Thickness*2,Color3.new(0,0,0)),NewLine(Settings.Box_Thickness*2,Color3.new(0,0,0)),NewLine(Settings.Box_Thickness*2,Color3.new(0,0,0)),NewLine(Settings.Box_Thickness*2,Color3.new(0,0,0)),NewLine(Settings.Box_Thickness*2,Color3.new(0,0,0)),NewLine(Settings.Box_Thickness*2,Color3.new(0,0,0))},
         corners={NewLine(Settings.Box_Thickness,Settings.Box_Color),NewLine(Settings.Box_Thickness,Settings.Box_Color),NewLine(Settings.Box_Thickness,Settings.Box_Color),NewLine(Settings.Box_Thickness,Settings.Box_Color),NewLine(Settings.Box_Thickness,Settings.Box_Color),NewLine(Settings.Box_Thickness,Settings.Box_Color),NewLine(Settings.Box_Thickness,Settings.Box_Color),NewLine(Settings.Box_Thickness,Settings.Box_Color)},
-        healthbar=NewLine(3,Color3.new(0,0,0)),
+        healthBorder=NewLine(5,Settings.Health_BorderColor),
+        healthbar=NewLine(3,Settings.Health_Background),
         greenhealth=NewLine(1.5,Color3.new(0,0,0)),
         healthtext=NewText(Settings.Health_Text_Size,Settings.Health_Text_Color),
         nametext=NewText(Settings.Name_Size,Settings.Name_Color),
@@ -216,7 +223,7 @@ local function ESP(plr)
         arrow2=NewLine(1,Settings.Arrow_Color), arrow3=NewLine(1,Settings.Arrow_Color),
     }
     for i=1,5 do
-        L["hpSegmentBack"..i]=NewLine(1,Color3.new(0,0,0))
+        L["hpSegmentBack"..i]=NewLine(1,Settings.Health_Background)
         L["hpSegmentFill"..i]=NewLine(1,Color3.new(0,0,0))
         pcall(function()
             L["hpSegmentBack"..i].ZIndex=2
@@ -257,9 +264,10 @@ local function ESP(plr)
                 end)
             end
         end
-        local solid=Settings.Highlight_Enabled and Settings.Chams_Mode=="Solid"
+        local solid=Settings.Highlight_Enabled
+        local stripTextures=Settings.Chams_Mode=="Solid"
         local signature=solid and table.concat({tostring(Settings.Highlight_FillColor),Settings.Chams_Material,
-            tostring(Settings.Chams_Opacity)},"/") or "off"
+            tostring(Settings.Chams_Opacity),Settings.Chams_Mode,tostring(Settings.Chams_KeepClothing),tostring(Settings.Chams_KeepHead)},"/") or "off"
         if signature==visualSignature and not visualDirty then return end
         restoreVisuals(); visualSignature=signature; visualDirty=false
         if not solid or not char then return end
@@ -271,10 +279,14 @@ local function ESP(plr)
                 changeVisual(obj,"Color",Settings.Highlight_FillColor)
                 changeVisual(obj,"Material",material)
                 changeVisual(obj,"LocalTransparencyModifier",1-(1-obj.LocalTransparencyModifier)*math.clamp(Settings.Chams_Opacity,0,1))
-                if obj:IsA("MeshPart") then changeVisual(obj,"TextureID","") end
-            elseif obj:IsA("SpecialMesh") then changeVisual(obj,"TextureId","")
-            elseif obj:IsA("Decal") or obj:IsA("Texture") then changeVisual(obj,"Transparency",1)
-            elseif obj:IsA("SurfaceAppearance") or obj:IsA("Shirt") or obj:IsA("Pants") or obj:IsA("ShirtGraphic") then changeVisual(obj,"Parent",nil) end
+                if stripTextures and obj:IsA("MeshPart") and not (obj.Name=="Head" and Settings.Chams_KeepHead) and not (obj.Name~="Head" and Settings.Chams_KeepClothing) then changeVisual(obj,"TextureID","") end
+            elseif obj:IsA("SpecialMesh") then
+                if stripTextures and not Settings.Chams_KeepHead then changeVisual(obj,"TextureId","") end
+            elseif obj:IsA("Decal") or obj:IsA("Texture") then
+                if stripTextures and not Settings.Chams_KeepHead then changeVisual(obj,"Transparency",1) end
+            elseif obj:IsA("SurfaceAppearance") or obj:IsA("Shirt") or obj:IsA("Pants") or obj:IsA("ShirtGraphic") then
+                if stripTextures and not Settings.Chams_KeepClothing then changeVisual(obj,"Parent",nil) end
+            end
         end
     end
     local function cleanupChams()
@@ -418,9 +430,14 @@ local function ESP(plr)
                                 L.healthtext.Position=Vector2.new(x0-Settings.Health_Text_OffsetX,y0-length*hr-6)
                             end
                         end
-                        L.healthbar.Thickness=width*1.5
+                        L.healthBorder.From=L.healthbar.From; L.healthBorder.To=L.healthbar.To
+                        L.healthBorder.Color=Settings.Health_BorderColor
+                        L.healthBorder.Thickness=width+2*Settings.Health_BorderWidth*detailScale
+                        L.healthBorder.Visible=Settings.Health_BorderWidth>0
+                        L.healthbar.Color=Settings.Health_Background; L.healthbar.Thickness=width
                         L.greenhealth.Thickness=width
-                        L.greenhealth.Color=Color3.fromRGB(255,0,0):Lerp(Color3.fromRGB(0,255,0),hr)
+                        L.greenhealth.Color=Settings.Health_LowColor:Lerp(Settings.Health_HighColor,hr)
+                        pcall(function() L.healthBorder.ZIndex=0; L.healthbar.ZIndex=1; L.greenhealth.ZIndex=3 end)
                         if Settings.Health_ShowText then
                             local txt
                             if Settings.Health_Text_Format=="PERCENT" then txt=math.floor(hr*100).."%"
@@ -446,7 +463,7 @@ local function ESP(plr)
                                 local a=(i-1)/count+(i>1 and gap/(2*length) or 0)
                                 local b=i/count-(i<count and gap/(2*length) or 0)
                                 back.From=point(a); back.To=point(b)
-                                back.Thickness=width*1.5; back.Visible=true
+                                back.Color=Settings.Health_Background; back.Thickness=width; back.Visible=true
                                 local filled=math.min(b,hr)
                                 if filled>a then
                                     fill.From=point(a); fill.To=point(filled)
@@ -456,7 +473,7 @@ local function ESP(plr)
                             end
                         end
                     else
-                        L.greenhealth.Visible=false; L.healthbar.Visible=false; L.healthtext.Visible=false
+                        L.healthBorder.Visible=false; L.greenhealth.Visible=false; L.healthbar.Visible=false; L.healthtext.Visible=false
                         for i=1,5 do
                             L["hpSegmentBack"..i].Visible=false
                             L["hpSegmentFill"..i].Visible=false
@@ -1799,6 +1816,7 @@ local Counter={
     fpsText=NewText(13,Color3.fromRGB(255,255,255)),
     msText=NewText(13,Color3.fromRGB(255,255,255)),
     hpText=NewText(13,Color3.fromRGB(80,220,130)),
+    hpBorder=NewSquare(Color3.fromRGB(12,14,16),true),
     hpBack=NewSquare(Color3.fromRGB(18,20,24),true),
     hpFill=NewSquare(Color3.fromRGB(80,220,130),true),
     watermarkText=NewText(12,Color3.fromRGB(220,220,220)),
@@ -1901,6 +1919,10 @@ local function loadConfig(name)
             end
         end
     end
+    if src.Overlay_HPStyleVersion==nil and src.Overlay_ShowHP==false then
+        Settings.Overlay_ShowHPBar=false; Settings.Overlay_ShowHPText=false
+    end
+    if Settings.AnimationLoop~="Once" then Settings.AnimationLoop="Loop" end
     Settings.Health_Fixed_Height=math.clamp(Settings.Health_Fixed_Height,10,20)
     Settings.AdaptiveESP_Distance=math.clamp(Settings.AdaptiveESP_Distance,25,1000)
     Settings.Highlight_OutlineOpacity=math.clamp(Settings.Highlight_OutlineOpacity,0,1)
@@ -1949,6 +1971,119 @@ end
 
 -- NineUI interface
 local uiTranslations={
+    ["Adaptive ESP"]="Адаптивный ESP",
+    ["Anim Studio"]="Студия анимаций",
+    ["Anim Studio previews animations and manages IDs, playback and keybinds."]="Студия анимаций показывает предпросмотр и позволяет менять ID, воспроизведение и клавиши.",
+    ["Animated borders"]="Анимированные рамки",
+    ["Animation"]="Анимация",
+    ["Animation IDs"]="ID анимаций",
+    ["Apply Skybox ID (six faces)"]="Применить ID неба (шесть сторон)",
+    ["Arrow Color"]="Цвет стрелки",
+    ["Avatar visibility"]="Видимость аватара",
+    ["Bar Width"]="Ширина полоски",
+    ["Camera FOV"]="Поле зрения камеры",
+    ["Close Studio"]="Закрыть студию",
+    ["Corner Length"]="Длина углов",
+    ["Critical color"]="Критический цвет",
+    ["Custom FOV"]="Своё поле зрения",
+    ["Density"]="Плотность",
+    ["Detection"]="Отслеживание событий",
+    ["Disable Billboard UI"]="Скрыть надписи в мире",
+    ["Disable Decorative Environment Animations"]="Отключить декоративные анимации мира",
+    ["Disable Decorative Surface Effects"]="Отключить декоративные эффекты поверхностей",
+    ["Disable Fog"]="Отключить туман",
+    ["Disable Local Lights"]="Отключить локальные источники света",
+    ["Disable Materials"]="Отключить материалы",
+    ["Distance Effects"]="Эффекты по дистанции",
+    ["Distance LOD"]="Детализация по дистанции",
+    ["Distance filter: inactive"]="Фильтр дистанции выключен",
+    ["Distance limit"]="Лимит дистанции",
+    ["Dynamic colors"]="Динамические цвета",
+    ["Effects Distance"]="Дистанция эффектов",
+    ["Enable Box"]="Включить рамку",
+    ["Enable Detection"]="Включить отслеживание событий",
+    ["Enable Health"]="Включить полоску здоровья",
+    ["FPS advisor: collecting samples"]="Советник FPS собирает данные",
+    ["FPS critical"]="Критический FPS",
+    ["FPS graph: collecting samples..."]="График FPS собирает данные…",
+    ["FPS limit: Unlimited"]="Лимит FPS без ограничений",
+    ["FPS warning"]="Предупреждение FPS",
+    ["FPS: -- | Ping: -- ms"]="FPS: -- | Пинг: -- мс",
+    ["Follow Mouse"]="За курсором",
+    ["Full Performance"]="Полная оптимизация",
+    ["Game: The Strongest Battlegrounds"]="Игра: The Strongest Battlegrounds",
+    ["Health Bar"]="Полоска здоровья",
+    ["Health Format"]="Формат здоровья",
+    ["Health Text"]="Текст здоровья",
+    ["Hide Clouds"]="Скрыть облака",
+    ["Hide Distant Rock Visuals"]="Скрыть далёкие камни",
+    ["Hide Rain"]="Скрыть дождь",
+    ["Hide Sun"]="Скрыть солнце",
+    ["Hide arm"]="Скрыть руку",
+    ["Hide head and head accessories"]="Скрыть голову и аксессуары",
+    ["Hide leg"]="Скрыть ногу",
+    ["Job ID: "]="ID сервера: ",
+    ["LOD Distance"]="Дистанция детализации",
+    ["Live client performance and session diagnostics"]="Производительность клиента и диагностика сессии",
+    ["Loop Mode"]="Режим повтора",
+    ["Menu key is K."]="Клавиша меню — K.",
+    ["Menu toggle key. Click the keybind control and press a new key."]="Нажми на поле клавиши и выбери новую клавишу меню.",
+    ["Mesh Cache"]="Кэш мешей",
+    ["Move the slider to the far right for Unlimited. Any lower position applies that FPS cap."]="Крайнее правое положение снимает лимит FPS.",
+    ["Name Source"]="Источник имени",
+    ["Named rocks and debris only. Local visuals only; collisions remain."]="Только камни и обломки. Коллизии сохраняются.",
+    ["Other"]="Другое",
+    ["Pause Distant Player Animations"]="Приостановить дальние анимации игроков",
+    ["Pauses distant player poses locally. May hide animation cues; off by default."]="Локально приостанавливает дальние анимации. По умолчанию выключено.",
+    ["Ping critical"]="Критический пинг",
+    ["Ping warning"]="Предупреждение о пинге",
+    ["Place ID: "]="ID места: ",
+    ["Place: "]="Место: ",
+    ["Play"]="Воспроизвести",
+    ["Play key"]="Клавиша запуска",
+    ["Play over other animations"]="Поверх других анимаций",
+    ["Playback"]="Воспроизведение",
+    ["Playback Speed"]="Скорость воспроизведения",
+    ["Players Settings"]="Настройки игроков",
+    ["Players Settings recovery"]="Восстановление настроек игроков",
+    ["Players: "]="Игроки: ",
+    ["Preview animation"]="Предпросмотр анимации",
+    ["Preview distance"]="Дистанция предпросмотра",
+    ["Preview notification"]="Предпросмотр уведомления",
+    ["Preview type"]="Тип предпросмотра",
+    ["Remove Clothes"]="Убрать одежду",
+    ["Remove Decals"]="Убрать декали",
+    ["Remove Sounds"]="Отключить звуки",
+    ["Reset FOV"]="Сбросить поле зрения",
+    ["Resize the window with the bottom-right handle. Each page uses one stable column with collapsible sections."]="Меняй размер за правый нижний угол. Разделы можно сворачивать.",
+    ["Responsive scaling"]="Адаптивный масштаб",
+    ["Save Module Profile: Current"]="Сохранить текущий профиль модулей",
+    ["Scale adjusts the complete NineUI window and its contents."]="Масштаб меняет размер окна NineUI и содержимого.",
+    ["Segmented HP"]="Сегменты здоровья",
+    ["Server region: "]="Регион сервера: ",
+    ["Session: --"]="Сессия: --",
+    ["Show safe zones in Studio"]="Показать безопасные зоны в студии",
+    ["Stats position"]="Положение показателей",
+    ["Stop"]="Остановить",
+    ["Stop preview"]="Остановить предпросмотр",
+    ["Stop with F"]="Останавливать по F",
+    ["Studio moves the stats as one group. HP text and bar remain separate. Save layouts using Configs."]="Студия перемещает показатели группой. Полоска и текст HP независимы. Сохраняй раскладку в конфиге.",
+    ["Theme transitions"]="Переходы темы",
+    ["Use published R6 animation IDs."]="Используй опубликованные ID анимаций R6.",
+    ["Use theme notification colors"]="Цвета уведомлений из темы",
+    ["User ID: "]="ID пользователя: ",
+    ["Uses the v2.230 experimental camera-anchor method, but keeps the original CameraSubject untouched to preserve standard ShiftLock character rotation. Shoulder Offset moves the framing right while the mouse cursor remains centered."]="Стабилизация сохраняет стандартную цель камеры. Смещение плеча сдвигает кадр вправо.",
+    ["Warning color"]="Цвет предупреждения",
+    ["users"]="Игроки",
+    ["Animation preview unavailable."]="Предпросмотр анимации недоступен.",
+    ["Anim Studio opened."]="Студия анимаций открыта.",
+    ["Loop"]="Повтор",
+    ["Once"]="Один раз",
+    ["Camera"]="Камера",
+    ["Custom"]="Вручную",
+    ["Solid"]="Однотонный",
+    ["Original"]="Оригинал",
+    ["Close"]="Закрыть",
     ["Box ESP"]="Рамка",
     ["Box Color"]="Цвет рамки",
     ["Box Size"]="Размер рамки",
@@ -1960,9 +2095,16 @@ local uiTranslations={
     ["Skeleton"]="Скелет",
     ["Skeleton Color"]="Цвет скелета",
     ["Highlight"]="Подсветка",
+    ["Health Background"]="Фон здоровья", ["Health Low Color"]="Цвет низкого HP",
+    ["Health High Color"]="Цвет высокого HP", ["Health Border Color"]="Цвет рамки здоровья",
+    ["Health Border Width"]="Толщина рамки здоровья", ["HP Low Color"]="Цвет низкого HP",
+    ["HP Background"]="Фон HP", ["HP Border Color"]="Цвет рамки HP", ["HP Border Width"]="Толщина рамки HP",
+    ["Keep Clothing Textures"]="Сохранить текстуры одежды", ["Keep Head Textures"]="Сохранить текстуры головы",
+    ["Preview Background Top"]="Верхний цвет фона превью", ["Preview Background Bottom"]="Нижний цвет фона превью",
+    ["Preview Health"]="HP в превью", ["Overlay Studio"]="Студия HUD",
     ["Chams"]="Чамсы",
     ["Enable Chams"]="Включить чамсы",
-    ["Material mode"]="Режим текстуры",
+    ["Material mode"]="Режим текстуры", ["Texture Mode"]="Режим текстуры",
     ["Material"]="Материал",
     ["Solid"]="Однотонный",
     ["Original"]="Оригинал",
@@ -2148,7 +2290,7 @@ local uiTranslations={
 
 -- NineUI is loaded separately from the repository. Pin the rollback commit
 -- so a cached main URL cannot serve an incompatible API.
-local uiUrl="https://raw.githubusercontent.com/eye-9/nineUI/83d15179cb52586b300d08036c3c2986ac07547e/NineUI.lua"
+local uiUrl="https://raw.githubusercontent.com/eye-9/nineUI/04269fd25e4d763314a48c0c3440940ddf080eaf/NineUI.lua"
 local uiChunk,uiError=loadstring(game:HttpGet(uiUrl))
 assert(uiChunk,uiError)
 local NineUI=uiChunk()
@@ -2695,6 +2837,11 @@ addSlider(healthSec,"Offset Y",-100,100,1,function() return Settings.Health_Offs
 addToggle(healthSec,"Health Text",function() return Settings.Health_ShowText end,function(v) Settings.Health_ShowText=v; if studio.updatePreview then studio.updatePreview() end end)
 addDropdown(healthSec,"Health Format",{"HP","HP/MAX","PERCENT"},function() return Settings.Health_Text_Format end,function(v) Settings.Health_Text_Format=v; if studio.updatePreview then studio.updatePreview() end end)
 addToggle(healthSec,"Segmented HP",function() return Settings.Health_Segmented end,function(v) Settings.Health_Segmented=v; if studio.updatePreview then studio.updatePreview() end end)
+addColor(healthSec,"Health Background",function() return Settings.Health_Background end,function(v) Settings.Health_Background=v; if studio.updatePreview then studio.updatePreview() end end)
+addColor(healthSec,"Health Low Color",function() return Settings.Health_LowColor end,function(v) Settings.Health_LowColor=v; if studio.updatePreview then studio.updatePreview() end end)
+addColor(healthSec,"Health High Color",function() return Settings.Health_HighColor end,function(v) Settings.Health_HighColor=v; if studio.updatePreview then studio.updatePreview() end end)
+addColor(healthSec,"Health Border Color",function() return Settings.Health_BorderColor end,function(v) Settings.Health_BorderColor=v; if studio.updatePreview then studio.updatePreview() end end)
+addSlider(healthSec,"Health Border Width",0,4,0.5,function() return Settings.Health_BorderWidth end,function(v) Settings.Health_BorderWidth=v; if studio.updatePreview then studio.updatePreview() end end)
 local otherESPSec=section(espPage,"Other ESP","Right")
 addToggle(otherESPSec,"Tracer",function() return Settings.Tracer_Enabled end,function(v) Settings.Tracer_Enabled=v; if studio.updatePreview then studio.updatePreview() end end,"esp/tracer",true)
 addColor(otherESPSec,"Tracer Color",function() return Settings.Tracer_Color end,function(v) Settings.Tracer_Color=v; if studio.updatePreview then studio.updatePreview() end end)
@@ -2705,10 +2852,12 @@ addToggle(otherESPSec,"Skeleton",function() return Settings.Skeleton_Enabled end
 addColor(otherESPSec,"Skeleton Color",function() return Settings.Skeleton_Color end,function(v) Settings.Skeleton_Color=v; if studio.updatePreview then studio.updatePreview() end end)
 local chamsSec=section(espPage,"Chams","Right")
 addToggle(chamsSec,"Enable Chams",function() return Settings.Highlight_Enabled end,function(v) Settings.Highlight_Enabled=v; if studio.updatePreview then studio.updatePreview() end end)
-addDropdown(chamsSec,"Material mode",{"Solid","Original"},function() return Settings.Chams_Mode end,function(v) Settings.Chams_Mode=v; if studio.updatePreview then studio.updatePreview() end end)
+addDropdown(chamsSec,"Texture Mode",{"Solid","Original"},function() return Settings.Chams_Mode end,function(v) Settings.Chams_Mode=v; if studio.updatePreview then studio.updatePreview() end end)
 addDropdown(chamsSec,"Material",{"SmoothPlastic","Plastic","Metal"},function() return Settings.Chams_Material end,function(v) Settings.Chams_Material=v; if studio.updatePreview then studio.updatePreview() end end)
 addColor(chamsSec,"Model Color",function() return Settings.Highlight_FillColor end,function(v) Settings.Highlight_FillColor=v; if studio.updatePreview then studio.updatePreview() end end)
 addSlider(chamsSec,"Model Opacity",0,1,0.05,function() return Settings.Chams_Opacity end,function(v) Settings.Chams_Opacity=v; if studio.updatePreview then studio.updatePreview() end end)
+addToggle(chamsSec,"Keep Clothing Textures",function() return Settings.Chams_KeepClothing end,function(v) Settings.Chams_KeepClothing=v; if studio.updatePreview then studio.updatePreview() end end)
+addToggle(chamsSec,"Keep Head Textures",function() return Settings.Chams_KeepHead end,function(v) Settings.Chams_KeepHead=v; if studio.updatePreview then studio.updatePreview() end end)
 addToggle(chamsSec,"Outline",function() return Settings.Chams_Outline end,function(v) Settings.Chams_Outline=v; if studio.updatePreview then studio.updatePreview() end end)
 addColor(chamsSec,"Outline Color",function() return Settings.Highlight_OutlineColor end,function(v) Settings.Highlight_OutlineColor=v; if studio.updatePreview then studio.updatePreview() end end)
 addSlider(chamsSec,"Outline Opacity",0,1,0.05,function() return Settings.Highlight_OutlineOpacity end,function(v) Settings.Highlight_OutlineOpacity=v; if studio.updatePreview then studio.updatePreview() end end)
@@ -2742,6 +2891,9 @@ espPage:SetPreview(function(host)
     addSlider(general,"Distance limit",25,1000,25,function() return Settings.AdaptiveESP_Distance end,function(v)
         Settings.AdaptiveESP_Distance=v; refreshPreview()
     end)
+    addColor(general,"Preview Background Top",function() return Settings.Preview_BackgroundTop end,function(v) Settings.Preview_BackgroundTop=v; refreshPreview() end)
+    addColor(general,"Preview Background Bottom",function() return Settings.Preview_BackgroundBottom end,function(v) Settings.Preview_BackgroundBottom=v; refreshPreview() end)
+    addSlider(general,"Preview Health",0,100,1,function() return Settings.Preview_Health end,function(v) Settings.Preview_Health=v; refreshPreview() end,"%")
     addSlider(general,"Preview distance",0,1000,25,function() return previewDistance end,function(v)
         previewDistance=v; refreshPreview()
     end)
@@ -2755,6 +2907,11 @@ espPage:SetPreview(function(host)
         local detailScale=Settings.AdaptiveESP_Enabled and math.clamp(Settings.AdaptiveESP_Distance/math.max(previewDistance,1),0.7,1) or 1
         preview:SetOptions({
             PreviewScale=1+previewDistance/200,
+            PreviewBackgroundTop=Settings.Preview_BackgroundTop,PreviewBackgroundBottom=Settings.Preview_BackgroundBottom,
+            HealthPercent=Settings.Preview_Health/100,HealthBackground=Settings.Health_Background,
+            HealthBorderColor=Settings.Health_BorderColor,HealthBorderWidth=Settings.Health_BorderWidth,
+            HealthLowColor=Settings.Health_LowColor,HealthHighColor=Settings.Health_HighColor,
+            ChamsKeepClothing=Settings.Chams_KeepClothing,ChamsKeepHead=Settings.Chams_KeepHead,
             Outline=inRange and Settings.Box_Enabled,OutlineColor=Settings.Box_Color,
             BoxStyle=Settings.Box_Style,BoxSize=Settings.Box_Size_Mult,CornerLength=Settings.Box_CornerLength,
             Thickness=Settings.Box_Thickness*detailScale,Transparency=1-Settings.Box_Transparency,
@@ -2831,9 +2988,7 @@ do
         local ok,result=pcall(function()
             local tr=animator:LoadAnimation(animation)
             tr.Priority=Settings.AnimationOverride and Enum.AnimationPriority.Action4 or Enum.AnimationPriority.Action
-            local loop=Settings.AnimationLoop
-            local short=Settings.AnimationChoice=="Animation5" or Settings.AnimationChoice=="Animation6" or Settings.AnimationChoice=="Laugh" or Settings.AnimationChoice=="Point"
-            tr.Looped=loop=="Loop" or (loop=="Auto" and not short)
+            tr.Looped=Settings.AnimationLoop~="Once"
             tr:Play(0.15,1,math.clamp(Settings.AnimationSpeed,0.1,3))
             return tr
         end)
@@ -2842,42 +2997,159 @@ do
         ended=active.Ended:Connect(stop)
     end
     local animSec=section(dcPage,"Animations","Left")
-    addDropdown(animSec,"Animation",choices,function()
-        return table.find(choices,Settings.AnimationChoice) and Settings.AnimationChoice or "Robot"
-    end,function(v) Settings.AnimationChoice=v end)
-    addSlider(animSec,"Playback Speed",0.1,3,0.1,function() return Settings.AnimationSpeed end,function(v) Settings.AnimationSpeed=v; if active then pcall(function() active:AdjustSpeed(v) end) end end)
-    addDropdown(animSec,"Loop Mode",{"Auto","Loop","Once"},function() return Settings.AnimationLoop end,function(v) Settings.AnimationLoop=v end)
-    addToggle(animSec,"Stop with F",function() return Settings.AnimationStopWithF~=false end,
-        function(v) Settings.AnimationStopWithF=v end)
-    addToggle(animSec,"Play over other animations",function() return Settings.AnimationOverride==true end,
-        function(v) Settings.AnimationOverride=v end)
-    local keyControl=animSec:Keybind("Play key",Settings.AnimationKey or "None",function(key)
-        if key~=Enum.KeyCode.F or Settings.AnimationStopWithF==false then play() end
-    end)
-    keyControl:OnChanged(function(v)
-        if v=="F" and Settings.AnimationStopWithF~=false then
-            Settings.AnimationKey="None"
-            task.defer(function() keyControl:Set("None",true) end)
-            notify("F is reserved to stop animations.","Warning")
-        else Settings.AnimationKey=v end
-    end)
-    table.insert(UIRefreshers,function()
-        if Settings.AnimationKey=="F" and Settings.AnimationStopWithF~=false then Settings.AnimationKey="None" end
-        pcall(function() keyControl:Set(Settings.AnimationKey or "None",true) end)
-    end)
-    addButton(animSec,"Play",play)
-    addButton(animSec,"Stop",stop)
-    local idsSec=animSec
-    for _,entry in ipairs({{"Animation1 ID","AnimationRobotId"},{"Animation2 ID","AnimationRightId"},
-        {"Animation3 ID","AnimationLeftId"},{"Animation4 ID","AnimationHandstandId"},
-        {"Animation5 ID","AnimationLaughId"},{"Animation6 ID","AnimationPointId"}}) do
-        local label,key=entry[1],entry[2]
-        local input=idsSec:Input(label,Settings[key] or "",function(v) Settings[key]=tostring(v) end)
-        table.insert(UIRefreshers,function() input:Set(Settings[key] or "",true) end)
+    local animWindow,blur,previewView,previewWorld,previewCamera,previewModel,previewTrack,previewAsset
+    local studioOpen=false
+    local function stopPreview()
+        if previewTrack then pcall(function() previewTrack:Stop(0); previewTrack:Destroy() end); previewTrack=nil end
+        if previewAsset then previewAsset:Destroy(); previewAsset=nil end
     end
-    addLabel(idsSec,"Use published R6 animation IDs.")
-    track(UIS.InputBegan:Connect(function(input)
-        if Settings.AnimationStopWithF~=false and input.KeyCode==Enum.KeyCode.F and not UIS:GetFocusedTextBox() then stop() end
+    local function clearPreview()
+        stopPreview()
+        if previewModel then previewModel:Destroy(); previewModel=nil end
+    end
+    local function buildPreview()
+        clearPreview()
+        local character=player.Character
+        if not character or not previewWorld then return end
+        local arch=character.Archivable
+        local ok,copy=pcall(function() character.Archivable=true; return character:Clone() end)
+        pcall(function() character.Archivable=arch end)
+        if not ok or not copy then return end
+        for _,obj in ipairs(copy:GetDescendants()) do
+            if obj:IsA("BaseScript") or obj:IsA("ModuleScript") or obj:IsA("Tool") or obj:IsA("Animator") then obj:Destroy()
+            elseif obj:IsA("BasePart") then
+                obj.CanCollide=false; obj.CanTouch=false; obj.CanQuery=false
+                obj.Anchored=obj.Name=="HumanoidRootPart"
+            end
+        end
+        local humanoid=copy:FindFirstChildOfClass("Humanoid")
+        if not humanoid then copy:Destroy(); return end
+        humanoid.DisplayDistanceType=Enum.HumanoidDisplayDistanceType.None
+        humanoid.EvaluateStateMachine=false
+        Instance.new("Animator",humanoid)
+        copy.Parent=previewWorld; previewModel=copy
+        copy:PivotTo(CFrame.new())
+        local bounds,size=copy:GetBoundingBox()
+        local dist=math.max(size.Y,size.X)*1.6
+        previewCamera.CFrame=CFrame.lookAt(bounds.Position+Vector3.new(0,0,-dist),bounds.Position)
+    end
+    local function playPreview()
+        stopPreview()
+        local humanoid=previewModel and previewModel:FindFirstChildOfClass("Humanoid")
+        local animator=humanoid and humanoid:FindFirstChildOfClass("Animator")
+        local id=selectedId()
+        if not animator or not id then notify("Animation preview unavailable.","Warning"); return end
+        previewAsset=Instance.new("Animation")
+        previewAsset.AnimationId="rbxassetid://"..tostring(id)
+        local ok,result=pcall(function()
+            local tr=animator:LoadAnimation(previewAsset)
+            tr.Looped=Settings.AnimationLoop~="Once"
+            tr:Play(.15,1,Settings.AnimationSpeed)
+            return tr
+        end)
+        if ok then previewTrack=result else stopPreview(); notify("Animation preview unavailable: "..tostring(result),"Warning") end
+    end
+    local function closeStudio()
+        if not studioOpen then return end
+        studioOpen=false
+        stopPreview()
+        if blur then blur:Destroy(); blur=nil end
+        if animWindow and not animWindow:IsDestroyed() then animWindow:SetVisible(false) end
+        menuVisible=true
+        Window:SetVisible(true)
+    end
+    local function openStudio()
+        if studioOpen then return end
+        if not animWindow or animWindow:IsDestroyed() then
+            local ok,err=pcall(function()
+                animWindow=NineUI.CreateWindow({ID="nineeyes-anim-studio",Title="Anim Studio",Width=760,Height=550,
+                    Theme="Carbon",Language=Settings.UILanguage,Translations=uiTranslations,Key=Enum.KeyCode.Unknown,DeferOpen=true})
+                animWindow:SetAccent(Settings.UIAccentColor)
+                local pane=animWindow:SetSidePane(260)
+                previewView=Instance.new("ViewportFrame")
+                previewView.Size=UDim2.new(1,-12,1,-12); previewView.Position=UDim2.fromOffset(6,6)
+                previewView.BackgroundColor3=Settings.Preview_BackgroundBottom; previewView.BorderSizePixel=0; previewView.Parent=pane
+                local gradient=Instance.new("UIGradient",previewView)
+                gradient.Rotation=90; gradient.Color=ColorSequence.new(Settings.Preview_BackgroundTop,Settings.Preview_BackgroundBottom)
+                previewView.Ambient=Color3.fromRGB(175,175,185)
+                previewWorld=Instance.new("WorldModel",previewView)
+                previewCamera=Instance.new("Camera",previewView); previewCamera.FieldOfView=35; previewView.CurrentCamera=previewCamera
+                local controls=animWindow:Tab("Animations"):Section("Playback")
+                addDropdown(controls,"Animation",choices,function()
+                    return table.find(choices,Settings.AnimationChoice) and Settings.AnimationChoice or "Animation1"
+                end,function(v) Settings.AnimationChoice=v end)
+                addSlider(controls,"Playback Speed",0.1,3,0.1,function() return Settings.AnimationSpeed end,function(v)
+                    Settings.AnimationSpeed=v
+                    if active then pcall(function() active:AdjustSpeed(v) end) end
+                    if previewTrack then pcall(function() previewTrack:AdjustSpeed(v) end) end
+                end)
+                addDropdown(controls,"Loop Mode",{"Loop","Once"},function() return Settings.AnimationLoop=="Once" and "Once" or "Loop" end,function(v)
+                    Settings.AnimationLoop=v
+                    if active then active.Looped=v=="Loop" end
+                    if previewTrack then previewTrack.Looped=v=="Loop" end
+                end)
+                addToggle(controls,"Stop with F",function() return Settings.AnimationStopWithF~=false end,function(v) Settings.AnimationStopWithF=v end)
+                addToggle(controls,"Play over other animations",function() return Settings.AnimationOverride end,function(v) Settings.AnimationOverride=v end)
+                local key=controls:Keybind("Play key",Settings.AnimationKey or "None",function() end)
+                key:OnChanged(function(v)
+                    if v=="F" and Settings.AnimationStopWithF~=false then
+                        Settings.AnimationKey="None"; task.defer(function() key:Set("None",true) end)
+                    else Settings.AnimationKey=v end
+                end)
+                table.insert(UIRefreshers,function() if animWindow and not animWindow:IsDestroyed() then key:Set(Settings.AnimationKey or "None",true) end end)
+                addButton(controls,"Play",play); addButton(controls,"Stop",stop)
+                addButton(controls,"Preview animation",playPreview); addButton(controls,"Stop preview",stopPreview)
+                local ids=animWindow:Tab("Animation IDs"):Section("Animation IDs")
+                for _,entry in ipairs({{"Animation1 ID","AnimationRobotId"},{"Animation2 ID","AnimationRightId"},
+                    {"Animation3 ID","AnimationLeftId"},{"Animation4 ID","AnimationHandstandId"},
+                    {"Animation5 ID","AnimationLaughId"},{"Animation6 ID","AnimationPointId"}}) do
+                    local label,setting=entry[1],entry[2]
+                    local input=ids:Input(label,Settings[setting] or "",function(v) Settings[setting]=tostring(v) end)
+                    table.insert(UIRefreshers,function() if animWindow and not animWindow:IsDestroyed() then input:Set(Settings[setting] or "",true) end end)
+                end
+                addLabel(ids,"Use published R6 animation IDs.")
+                addButton(controls,"Close Studio",closeStudio)
+                animWindow:OnUnload(function()
+                    closeStudio(); clearPreview(); animWindow=nil
+                end)
+                local started,reason=animWindow:Start()
+                assert(started,reason or "Anim Studio failed to start")
+                animWindow:SetVisible(false)
+            end)
+            if not ok then
+                if animWindow then pcall(function() animWindow:Destroy() end); animWindow=nil end
+                notify("Anim Studio: "..tostring(err),"Error"); return
+            end
+        end
+        local previewOk,previewErr=pcall(buildPreview)
+        if not previewOk then notify("Animation preview: "..tostring(previewErr),"Warning") end
+        studioOpen=true
+        blur=Instance.new("BlurEffect"); blur.Name="NineEyesAnimStudioBlur"; blur.Size=20; blur.Parent=Lighting
+        pcall(function()
+            animWindow:SetLanguage(Settings.UILanguage)
+            animWindow:ApplyPalette(Window:GetAppearance().Colors)
+            animWindow:SetStyle(Settings.UIStyle); animWindow:SetFont(Settings.UIFont)
+            animWindow:SetScale(Settings.UIScale or 1)
+            local gradient=previewView:FindFirstChildOfClass("UIGradient")
+            if gradient then gradient.Color=ColorSequence.new(Settings.Preview_BackgroundTop,Settings.Preview_BackgroundBottom) end
+        end)
+        Window:SetVisible(false); animWindow:SetVisible(true)
+        notify("Anim Studio opened.","Info")
+    end
+    local animButton=animSec:Button("Anim Studio",openStudio)
+    if animButton.Caption then Window:StyleNeonText(animButton.Caption,true) end
+    addLabel(animSec,"Anim Studio previews animations and manages IDs, playback and keybinds.")
+    Window:OnUnload(function()
+        if blur then blur:Destroy(); blur=nil end
+        clearPreview()
+        if animWindow and not animWindow:IsDestroyed() then animWindow:Destroy() end
+    end)
+    track(UIS.InputBegan:Connect(function(input,processed)
+        if UIS:GetFocusedTextBox() then return end
+        if studioOpen and input.KeyCode==Window:GetHotkey() then task.defer(closeStudio); return end
+        if processed then return end
+        if Settings.AnimationStopWithF~=false and input.KeyCode==Enum.KeyCode.F then stop(); return end
+        if Settings.AnimationKey and Settings.AnimationKey~="None" and input.KeyCode.Name==Settings.AnimationKey then play() end
     end))
     track(player.CharacterRemoving:Connect(stop))
     Window:OnUnload(stop)
@@ -3066,11 +3338,36 @@ addSlider(cameraSec,"Camera Shoulder Offset",0,3,0.1,function()
 end,function(value)
     Settings.Camera_ShoulderOffset=value
 end," studs")
+local fovOriginal=setmetatable({},{__mode="k"})
+local function applyFov()
+    local camera=workspace.CurrentCamera
+    for old,value in pairs(fovOriginal) do
+        if old~=camera then pcall(function() old.FieldOfView=value end); fovOriginal[old]=nil end
+    end
+    if not camera then return end
+    if Settings.Camera_FOVEnabled then
+        if not fovOriginal[camera] then fovOriginal[camera]=camera.FieldOfView end
+        camera.FieldOfView=math.clamp(Settings.Camera_FOV,40,110)
+    elseif fovOriginal[camera] then
+        camera.FieldOfView=fovOriginal[camera]; fovOriginal[camera]=nil
+    end
+end
+addToggle(cameraSec,"Custom FOV",function() return Settings.Camera_FOVEnabled end,function(v) Settings.Camera_FOVEnabled=v; applyFov() end)
+addSlider(cameraSec,"Camera FOV",40,110,1,function() return Settings.Camera_FOV end,function(v) Settings.Camera_FOV=v; applyFov() end,"°")
+addButton(cameraSec,"Reset FOV",function() Settings.Camera_FOVEnabled=false; Settings.Camera_FOV=70; applyFov()
+    for _,refresh in ipairs(UIRefreshers) do pcall(refresh) end
+end)
+track(workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(applyFov))
+table.insert(UIRefreshers,applyFov)
+Window:OnUnload(function()
+    for camera,value in pairs(fovOriginal) do pcall(function() camera.FieldOfView=value end) end
+    table.clear(fovOriginal)
+end)
 addLabel(cameraSec,"Uses the v2.230 experimental camera-anchor method, but keeps the original CameraSubject untouched to preserve standard ShiftLock character rotation. Shoulder Offset moves the framing right while the mouse cursor remains centered.")
 
 end
 local hudSec=section(customPage,"HUD / Overlay Manager")
-local studioButton=hudSec:Button("Studio",function()
+local studioButton=hudSec:Button("Overlay Studio",function()
     if not studio.overlay then notify("Overlay editor unavailable.","Warning"); return end
     studio.previousStyle=Settings.Studio_Style
     studio.editing=true
@@ -3094,13 +3391,16 @@ addColor(hudSec,"Critical color",function() return Settings.Studio_CriticalColor
 addToggle(hudSec,"Enable HUD",function() return Settings.Overlay_Enabled end,function(v) Settings.Overlay_Enabled=v; updateOverlay() end)
 addToggle(hudSec,"Show FPS",function() return Settings.Overlay_ShowFPS end,function(v) Settings.Overlay_ShowFPS=v; updateOverlay() end)
 addToggle(hudSec,"Show Ping",function() return Settings.Overlay_ShowMS end,function(v) Settings.Overlay_ShowMS=v; updateOverlay() end)
-addToggle(hudSec,"Show Own HP",function() return Settings.Overlay_ShowHP end,function(v) Settings.Overlay_ShowHP=v; updateOverlay() end)
 addToggle(hudSec,"Show HP Bar",function() return Settings.Overlay_ShowHPBar end,function(v) Settings.Overlay_ShowHPBar=v; updateOverlay() end)
 addToggle(hudSec,"Show HP Text",function() return Settings.Overlay_ShowHPText end,function(v) Settings.Overlay_ShowHPText=v; updateOverlay() end)
 addToggle(hudSec,"Show Watermark",function() return Settings.Overlay_ShowWatermark end,function(v) Settings.Overlay_ShowWatermark=v; updateOverlay() end)
 addColor(hudSec,"FPS Text Color",function() return Settings.Overlay_FPSColor end,function(v) Settings.Overlay_FPSColor=v; updateOverlay() end)
 addColor(hudSec,"Ping Text Color",function() return Settings.Overlay_MSColor end,function(v) Settings.Overlay_MSColor=v; updateOverlay() end)
 addColor(hudSec,"HP Bar Color",function() return Settings.Overlay_HPColor end,function(v) Settings.Overlay_HPColor=v; updateOverlay() end)
+addColor(hudSec,"HP Low Color",function() return Settings.Overlay_HPLowColor end,function(v) Settings.Overlay_HPLowColor=v; updateOverlay() end)
+addColor(hudSec,"HP Background",function() return Settings.Overlay_HPBackground end,function(v) Settings.Overlay_HPBackground=v; updateOverlay() end)
+addColor(hudSec,"HP Border Color",function() return Settings.Overlay_HPBorderColor end,function(v) Settings.Overlay_HPBorderColor=v; updateOverlay() end)
+addSlider(hudSec,"HP Border Width",0,4,0.5,function() return Settings.Overlay_HPBorderWidth end,function(v) Settings.Overlay_HPBorderWidth=v; updateOverlay() end," px")
 addColor(hudSec,"Watermark Color",function() return Settings.Overlay_WatermarkColor end,function(v) Settings.Overlay_WatermarkColor=v; updateOverlay() end)
 addSlider(hudSec,"FPS Text Size",8,28,1,function() return Settings.Overlay_FPSSize end,function(v) Settings.Overlay_FPSSize=v; updateOverlay() end," px")
 addSlider(hudSec,"Ping Text Size",8,28,1,function() return Settings.Overlay_PingSize end,function(v) Settings.Overlay_PingSize=v; updateOverlay() end," px")
@@ -4378,7 +4678,7 @@ updateOverlay=function()
         local hp,maxHp=currentPlayerHealth()
         local pct=maxHp>0 and math.clamp(hp/maxHp,0,1) or 0
         local enabled=Settings.Overlay_Enabled==true and not Unloaded
-        local color=(pct>=.65 and Settings.Overlay_HPColor) or (pct>=.35 and Color3.fromRGB(245,190,70)) or Color3.fromRGB(245,75,75)
+        local color=Settings.Overlay_HPLowColor:Lerp(Settings.Overlay_HPColor,pct)
         local text=Settings.Overlay_HPFormat=="HP: current / max" and string.format("HP: %d / %d",math.floor(hp+.5),math.floor(maxHp+.5))
             or Settings.Overlay_HPFormat=="percent only" and string.format("%d%%",math.floor(pct*100+.5))
             or string.format("HP: %d%%",math.floor(pct*100+.5))
@@ -4389,9 +4689,15 @@ updateOverlay=function()
         studio.fps:SetText(string.format("FPS: %d",currentFPS))
         studio.ping:SetText(string.format("PING: %d ms",currentMS))
         studio.mark:SetText("nine eyes  •  "..SCRIPT_VERSION)
-        studio.hpGroup:SetVisible(enabled and Settings.Overlay_ShowHP==true and Settings.Overlay_ShowHPBar==true)
-        studio.hpTextGroup:SetVisible(enabled and Settings.Overlay_ShowHP==true and Settings.Overlay_ShowHPText==true)
+        studio.hpGroup:SetVisible(enabled and Settings.Overlay_ShowHPBar==true)
+        studio.hpTextGroup:SetVisible(enabled and Settings.Overlay_ShowHPText==true)
         studio.bar:SetProgress(pct); studio.bar:SetColor(color)
+        studio.bar.Frame.BackgroundColor3=Settings.Overlay_HPBackground
+        if studio.hpBorder then
+            studio.hpBorder.Color=Settings.Overlay_HPBorderColor
+            studio.hpBorder.Thickness=Settings.Overlay_HPBorderWidth
+            studio.hpBorder.Enabled=Settings.Overlay_HPBorderWidth>0
+        end
         studio.hpText:SetText(text); studio.hpText:SetColor(color)
         local warnColor,critical=Settings.Studio_WarningColor,Settings.Studio_CriticalColor
         if Settings.Studio_Dynamic then
@@ -4446,9 +4752,7 @@ updateOverlay=function()
     local enabled=Settings.Overlay_Enabled==true and not Unloaded
     local hp,maxHp=currentPlayerHealth()
     local hpPercent=maxHp>0 and math.clamp(hp/maxHp,0,1) or 0
-    local hpColor=(hpPercent>=0.65 and (Settings.Overlay_HPColor or Color3.fromRGB(80,220,130)))
-        or (hpPercent>=0.35 and Color3.fromRGB(245,190,70))
-        or Color3.fromRGB(245,75,75)
+    local hpColor=Settings.Overlay_HPLowColor:Lerp(Settings.Overlay_HPColor,hpPercent)
     local hpFormat=Settings.Overlay_HPFormat or "HP: percent"
     local hpText
     if hpFormat=="HP: current / max" then
@@ -4481,8 +4785,15 @@ updateOverlay=function()
     if back and fill then
         back.Position=Vector2.new(hpX,hpY)
         back.Size=Vector2.new(barWidth,barHeight)
-        back.Color=Color3.fromRGB(18,20,24)
-        back.Visible=enabled and Settings.Overlay_ShowHP==true and Settings.Overlay_ShowHPBar==true
+        back.Color=Settings.Overlay_HPBackground
+        if Counter.hpBorder then
+            local bw=Settings.Overlay_HPBorderWidth
+            Counter.hpBorder.Position=Vector2.new(hpX-bw,hpY-bw)
+            Counter.hpBorder.Size=Vector2.new(barWidth+2*bw,barHeight+2*bw)
+            Counter.hpBorder.Color=Settings.Overlay_HPBorderColor
+            Counter.hpBorder.Visible=enabled and Settings.Overlay_ShowHPBar==true and bw>0
+        end
+        back.Visible=enabled and Settings.Overlay_ShowHPBar==true
         fill.Position=Vector2.new(hpX,hpY)
         fill.Size=Vector2.new(math.max(0,barWidth*hpPercent),barHeight)
         fill.Color=hpColor
@@ -4494,7 +4805,7 @@ updateOverlay=function()
         Counter.hpText.Color=hpColor
         Counter.hpText.Outline=true
         Counter.hpText.Position=Vector2.new(hpX,hpY-barHeight-20)
-        Counter.hpText.Visible=enabled and Settings.Overlay_ShowHP==true and Settings.Overlay_ShowHPText==true
+        Counter.hpText.Visible=enabled and Settings.Overlay_ShowHPText==true
     end
 end
 
@@ -4548,10 +4859,12 @@ task.defer(function()
         studio.fps=addStat("FPS"); studio.ping=addStat("Ping"); studio.mark=addStat("Mark")
         studio.hpGroup=o:AddGroup({X=Settings.Overlay_HP_X,Y=Settings.Overlay_HP_Y,EditWhenHidden=true})
         studio.bar=studio.hpGroup:AddBar(Settings.Overlay_HPColor,{Width=Settings.Overlay_HPBarWidth,Height=Settings.Overlay_HPBarHeight})
+        studio.hpBorder=Instance.new("UIStroke")
+        studio.hpBorder.Name="HealthBorder"; studio.hpBorder.Parent=studio.bar.Frame
         studio.hpTextGroup=o:AddGroup({X=Settings.Studio_HPText_X,Y=Settings.Studio_HPText_Y,EditWhenHidden=true})
         studio.hpText=studio.hpTextGroup:AddText("HP",Settings.Overlay_HPColor,{Size=Settings.Overlay_HPSize})
         studio.overlay=o; studio.pending=nil
-        for _,d in ipairs({Counter.fpsText,Counter.msText,Counter.watermarkText,Counter.hpText,Counter.hpBack,Counter.hpFill}) do if d then d.Visible=false end end
+        for _,d in ipairs({Counter.fpsText,Counter.msText,Counter.watermarkText,Counter.hpText,Counter.hpBorder,Counter.hpBack,Counter.hpFill}) do if d then d.Visible=false end end
         updateOverlay()
     end)
     if not ok then
