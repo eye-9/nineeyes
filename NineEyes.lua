@@ -1,11 +1,11 @@
 -- Startup errors are reported even if construction fails before the window opens.
 local startupWindow,settingsStartupWindow
 local startupOk,startupError=xpcall(function()
---// nine eyes v2.301 | by eye.9
+--// nine eyes v2.302 | by eye.9
 --// NineUI, ESP, Death Counter, FPS and network controls
 
 --// ================= SETTINGS =================
-local SCRIPT_VERSION = "2.301"
+local SCRIPT_VERSION = "2.302"
 local CONFIG_VERSION = 17
 
 local Settings = {
@@ -1277,17 +1277,6 @@ do
                     end
                 end
             elseif dist<threshold*.85 then restoreTracks(obj) end
-        elseif obj:IsA("MeshPart") then
-            if not FPS.State.DistanceLOD or lodSuspended or inCharacter(obj) then
-                restoreOne(originalLOD,obj,"RenderFidelity"); return
-            end
-            local threshold=math.clamp(tonumber(Settings.LODDistance) or 250,50,2000)
-            if dist>threshold and originalLOD[obj]==nil then
-                local old=obj.RenderFidelity
-                obj.RenderFidelity=Enum.RenderFidelity.Performance
-                originalLOD[obj]=old
-            
-            elseif dist<threshold*.85 then restoreOne(originalLOD,obj,"RenderFidelity") end
         elseif effectTypes[obj.ClassName] then
             if not FPS.State.DistanceEffects or effectsSuspended then
                 restoreEffect(obj); return
@@ -1378,8 +1367,8 @@ do
         if FPS.State.DistanceLOD or FPS.State.DistanceEffects or FPS.State.DistanceAnimations or FPS.State.DistanceRocks then startWorker() else stopWorker() end
     end
     function FPS.ToggleDistanceLOD(v)
-        FPS.State.DistanceLOD=v==true; syncUI("DistanceLOD",v)
-        if not v then restoreAll(originalLOD,"RenderFidelity") end
+        FPS.State.DistanceLOD=false; syncUI("DistanceLOD",false)
+        if v then warn("NineEyes: runtime mesh fidelity changes are unavailable.") end
         refresh()
     end
     function FPS.ToggleDistanceEffects(v)
@@ -1655,32 +1644,10 @@ function FPS.ToggleFrameSkip(st)
 end
 
 function FPS.ToggleMeshCache(st)
-    if st then FPS.SuspendDistanceLOD() end
-    FPS.State.MeshCache=st; syncUI("MeshCache",st)
-    local function apply(d)
-        if d:IsA("MeshPart") then
-            if st then
-                if FPS.Saved.MeshCache[d]==nil then FPS.Saved.MeshCache[d]=d.RenderFidelity end
-                d.RenderFidelity=Enum.RenderFidelity.Performance
-            elseif FPS.Saved.MeshCache[d]~=nil then
-                d.RenderFidelity=FPS.Saved.MeshCache[d]
-                FPS.Saved.MeshCache[d]=nil
-            end
-        end
-    end
-    if st then forEach(apply) else
-        for d in pairs(FPS.Saved.MeshCache) do pcall(apply,d) end
-    end
-    if st then
-        if FPS.MeshCacheConn then untrack(FPS.MeshCacheConn); FPS.MeshCacheConn=nil end
-        FPS.MeshCacheConn=track(game.DescendantAdded:Connect(function(d)
-            if d:IsA("MeshPart") then
-                if FPS.Saved.MeshCache[d]==nil then FPS.Saved.MeshCache[d]=d.RenderFidelity end
-                pcall(function() d.RenderFidelity=Enum.RenderFidelity.Performance end)
-            end
-        end))
-    elseif FPS.MeshCacheConn then untrack(FPS.MeshCacheConn); FPS.MeshCacheConn=nil end
-    if not st then FPS.ResumeDistanceLOD() end
+    -- RenderFidelity cannot be changed during runtime.
+    FPS.State.MeshCache=false
+    syncUI("MeshCache",false)
+    if st then warn("NineEyes: Mesh RenderFidelity is unavailable at runtime.") end
 end
 
 function FPS.ClearNil() pcall(function() if getnilinstances then for _,v in ipairs(getnilinstances()) do pcall(v.Destroy,v) end end end) end
@@ -2380,9 +2347,11 @@ uiTranslations["Window layout reset."]="Раскладка окна сброше
 
 -- NineUI is loaded separately from the repository. Pin the rollback commit
 -- so a cached main URL cannot serve an incompatible API.
-local uiUrl="https://raw.githubusercontent.com/eye-9/nineUI/9e754e491184cdf9e6725b5461418b7a3cc5bdc3/NineUI.lua"
-local uiChunk,uiError=loadstring(game:HttpGet(uiUrl))
-assert(uiChunk,uiError)
+local uiUrl="https://raw.githubusercontent.com/eye-9/nineUI/83d15179cb52586b300d08036c3c2986ac07547e/NineUI.lua"
+local uiSource=game:HttpGet(uiUrl)
+assert(type(uiSource)=="string" and #uiSource>0,"Empty NineUI response")
+local uiChunk,uiError=loadstring(uiSource,"=NineUI")
+assert(uiChunk,"NineUI compilation failed: "..tostring(uiError))
 local NineUI=uiChunk()
 assert(type(NineUI)=="table" and type(NineUI.CreateWindow)=="function","Invalid NineUI module")
 local Window=NineUI.CreateWindow({ID="nineeyes",Title="NineEyes",TabIndicator=true,Width=1120,Height=760,Theme="Carbon",Language="en",Translations=uiTranslations,StartupSound=true,DeferOpen=true})
