@@ -1,11 +1,11 @@
 -- Startup errors are reported even if construction fails before the window opens.
 local startupWindow,settingsStartupWindow
 local startupOk,startupError=xpcall(function()
---// nine eyes v2.298 | by eye.9
+--// nine eyes v2.299 | by eye.9
 --// NineUI, ESP, Death Counter, FPS and network controls
 
 --// ================= SETTINGS =================
-local SCRIPT_VERSION = "2.298"
+local SCRIPT_VERSION = "2.299"
 local CONFIG_VERSION = 16
 
 local Settings = {
@@ -257,19 +257,10 @@ local function ESP(plr)
             local viewer=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
             local origin=viewer and viewer.Position or cam.CFrame.Position
             local distance=hrp and (origin-hrp.Position).Magnitude or math.huge
-            local far=Settings.AdaptiveESP_Enabled and distance>Settings.AdaptiveESP_Distance
-            if far then
-                if hl then hl.Enabled=false end
-                Visibility(false,L)
-                for _,d in ipairs(L.corners) do d.Visible=false end
-                for _,d in ipairs(L.cornerBlack) do d.Visible=false end
-                return
-            end
+            local detailScale=Settings.AdaptiveESP_Enabled and
+                math.clamp(Settings.AdaptiveESP_Distance/math.max(distance,1),0.7,1) or 1
             ensureHL()
-            if hl then
-                hl.Enabled=Settings.Highlight_Enabled
-                hl.FillTransparency=far and 1 or 1-Settings.Highlight_Transparency
-            end
+            if hl then hl.Enabled=Settings.Highlight_Enabled end
             if ch and hum and hrp and hd and hum.Health>0 then
                 local HP,onScr=cam:WorldToViewportPoint(hrp.Position)
                 if onScr then
@@ -288,7 +279,7 @@ local function ESP(plr)
                     local espColor=Settings.Box_Color
 
                     if Settings.Box_Enabled then
-                        local full=far or Settings.Box_Style=="Full"
+                        local full=Settings.Box_Style=="Full"
                         L.box.Visible=full; L.black.Visible=full
                         if full then
                             for _,d in ipairs(L.corners) do d.Visible=false end
@@ -296,8 +287,8 @@ local function ESP(plr)
                             local function S(i) i.PointA=Vector2.new(boxRight,boxTop); i.PointB=Vector2.new(boxLeft,boxTop)
                                 i.PointC=Vector2.new(boxLeft,boxBot); i.PointD=Vector2.new(boxRight,boxBot) end
                             S(L.box); S(L.black)
-                            L.box.Thickness=Settings.Box_Thickness; L.box.Color=espColor
-                            L.box.Transparency=Settings.Box_Transparency; L.black.Thickness=Settings.Box_Thickness*2
+                            L.box.Thickness=Settings.Box_Thickness*detailScale; L.box.Color=espColor
+                            L.box.Transparency=Settings.Box_Transparency; L.black.Thickness=Settings.Box_Thickness*detailScale*2
                         else
                             L.box.Visible=false; L.black.Visible=false
                             local w=boxRight-boxLeft; local h=boxBot-boxTop
@@ -314,8 +305,8 @@ local function ESP(plr)
                             }
                             for i,pair in ipairs(a) do
                                 local b=L.cornerBlack[i]; local f=L.corners[i]
-                                b.From=pair[1]; b.To=pair[2]; b.Thickness=Settings.Box_Thickness*2; b.Color=Color3.new(0,0,0); b.Visible=true
-                                f.From=pair[1]; f.To=pair[2]; f.Thickness=Settings.Box_Thickness; f.Color=espColor; f.Transparency=Settings.Box_Transparency; f.Visible=true
+                                b.From=pair[1]; b.To=pair[2]; b.Thickness=Settings.Box_Thickness*detailScale*2; b.Color=Color3.new(0,0,0); b.Visible=true
+                                f.From=pair[1]; f.To=pair[2]; f.Thickness=Settings.Box_Thickness*detailScale; f.Color=espColor; f.Transparency=Settings.Box_Transparency; f.Visible=true
                             end
                         end
                     else
@@ -324,12 +315,12 @@ local function ESP(plr)
                         for _,d in ipairs(L.cornerBlack) do d.Visible=false end
                     end
 
-                    if not far and (Settings.Tracer_Enabled or (Settings.PlayerTracers and Settings.PlayerTracers[tostring(plr.UserId)])) then
+                    if Settings.Tracer_Enabled or (Settings.PlayerTracers and Settings.PlayerTracers[tostring(plr.UserId)]) then
                         if Settings.Tracer_Origin=="Middle" then L.tracer.From=cam.ViewportSize*0.5; L.blacktracer.From=cam.ViewportSize*0.5
                         else L.tracer.From=Vector2.new(cam.ViewportSize.X*0.5,cam.ViewportSize.Y); L.blacktracer.From=Vector2.new(cam.ViewportSize.X*0.5,cam.ViewportSize.Y) end
                         if Settings.Tracer_FollowMouse then L.tracer.From=Vector2.new(mouse.X,mouse.Y+36); L.blacktracer.From=Vector2.new(mouse.X,mouse.Y+36) end
                         L.tracer.To=Vector2.new(HP.X,boxBot); L.blacktracer.To=Vector2.new(HP.X,boxBot)
-                        L.tracer.Thickness=Settings.Tracer_Thickness; L.blacktracer.Thickness=Settings.Tracer_Thickness*2
+                        L.tracer.Thickness=Settings.Tracer_Thickness*detailScale; L.blacktracer.Thickness=Settings.Tracer_Thickness*detailScale*2
                         local tracerColor=espColor
                         local savedTracer=Settings.PlayerTracerColors and Settings.PlayerTracerColors[tostring(plr.UserId)]
                         if type(savedTracer)=="table" and type(savedTracer.r)=="number" and type(savedTracer.g)=="number" and type(savedTracer.b)=="number" then
@@ -341,7 +332,7 @@ local function ESP(plr)
                     if Settings.Health_Enabled then
                         local horizontal=Settings.Health_Orientation=="Horizontal"
                         local length=horizontal and (boxRight-boxLeft) or (boxBot-boxTop)
-                        local width=math.min(Settings.Health_Width, length*0.12)
+                        local width=math.min(Settings.Health_Width*detailScale, length*0.12)
                         local ox=Settings.Health_OffsetX or -4
                         local oy=Settings.Health_OffsetY or 0
                         local x0,y0,x1,y1
@@ -350,7 +341,7 @@ local function ESP(plr)
                             x1=x0+length; y1=y0
                             L.healthbar.From=Vector2.new(x0,y0); L.healthbar.To=Vector2.new(x1,y1)
                             L.greenhealth.From=Vector2.new(x0,y0); L.greenhealth.To=Vector2.new(x0+length*hr,y0)
-                            if Settings.Health_ShowText and not far then
+                            if Settings.Health_ShowText then
                                 L.healthtext.Position=Vector2.new(x0+length*hr+4,y0-7)
                             end
                         else
@@ -358,23 +349,23 @@ local function ESP(plr)
                             x1=x0; y1=y0-length
                             L.healthbar.From=Vector2.new(x0,y0); L.healthbar.To=Vector2.new(x1,y1)
                             L.greenhealth.From=Vector2.new(x0,y0); L.greenhealth.To=Vector2.new(x0,y0-length*hr)
-                            if Settings.Health_ShowText and not far then
+                            if Settings.Health_ShowText then
                                 L.healthtext.Position=Vector2.new(x0-Settings.Health_Text_OffsetX,y0-length*hr-6)
                             end
                         end
                         L.healthbar.Thickness=width*1.5
                         L.greenhealth.Thickness=width
                         L.greenhealth.Color=Color3.fromRGB(255,0,0):Lerp(Color3.fromRGB(0,255,0),hr)
-                        if Settings.Health_ShowText and not far then
+                        if Settings.Health_ShowText then
                             local txt
                             if Settings.Health_Text_Format=="PERCENT" then txt=math.floor(hr*100).."%"
                             elseif Settings.Health_Text_Format=="HP/MAX" then txt=math.floor(hum.Health).."/"..math.floor(hum.MaxHealth)
                             else txt=tostring(math.floor(hum.Health)) end
-                            L.healthtext.Text=txt; L.healthtext.Size=Settings.Health_Text_Size
+                            L.healthtext.Text=txt; L.healthtext.Size=math.max(8,math.round(Settings.Health_Text_Size*detailScale))
                             L.healthtext.Color=Settings.Health_Text_Color; L.healthtext.Outline=Settings.Health_Text_Outline
                             L.healthtext.Visible=true
                         else L.healthtext.Visible=false end
-                        local segmented=Settings.Health_Segmented==true and not far
+                        local segmented=Settings.Health_Segmented==true
                         L.greenhealth.Visible=not segmented and hr>0
                         L.healthbar.Visible=not segmented
                         local count=math.min(5,math.max(1,math.floor(length/4)))
@@ -412,10 +403,10 @@ local function ESP(plr)
                         if Settings.Name_Source=="Username" then nm=plr.Name
                         elseif Settings.Name_Source=="Both" and nm~=plr.Name then nm=nm.." (@"..plr.Name..")" end
                         local txt=nm
-                        if not far and Settings.Name_Format=="Name [HP]" then txt=string.format("%s [%d]",nm,math.floor(hum.Health))
-                        elseif not far and Settings.Name_Format=="Name [Dist]" then txt=string.format("%s [%s]",nm,distStr)
-                        elseif not far and Settings.Name_Format=="Name [HP] [Dist]" then txt=string.format("%s [%d] [%s]",nm,math.floor(hum.Health),distStr) end
-                        L.nametext.Text=txt; L.nametext.Size=Settings.Name_Size
+                        if Settings.Name_Format=="Name [HP]" then txt=string.format("%s [%d]",nm,math.floor(hum.Health))
+                        elseif Settings.Name_Format=="Name [Dist]" then txt=string.format("%s [%s]",nm,distStr)
+                        elseif Settings.Name_Format=="Name [HP] [Dist]" then txt=string.format("%s [%d] [%s]",nm,math.floor(hum.Health),distStr) end
+                        L.nametext.Text=txt; L.nametext.Size=math.max(8,math.round(Settings.Name_Size*detailScale))
                         local nameColor=Settings.Name_Color
                         local savedNameColor=Settings.PlayerNameColors and Settings.PlayerNameColors[tostring(plr.UserId)]
                         if type(savedNameColor)=="table" and type(savedNameColor.r)=="number"
@@ -428,7 +419,7 @@ local function ESP(plr)
                         L.nametext.Visible=true
                     else L.nametext.Visible=false end
 
-                    if Settings.Skeleton_Enabled and not far then
+                    if Settings.Skeleton_Enabled then
                         local function w2v(p) local v=cam:WorldToViewportPoint(p); return Vector2.new(v.X,v.Y) end
                         local parts={Head=ch:FindFirstChild("Head"),UpperTorso=ch:FindFirstChild("UpperTorso") or ch:FindFirstChild("Torso"),
                             LowerTorso=ch:FindFirstChild("LowerTorso"),LeftUpperArm=ch:FindFirstChild("LeftUpperArm") or ch:FindFirstChild("Left Arm"),
@@ -437,7 +428,7 @@ local function ESP(plr)
                             RightUpperLeg=ch:FindFirstChild("RightUpperLeg") or ch:FindFirstChild("Right Leg")}
                         local function draw(a,b,l) if parts[a] and parts[b] then
                             l.From=w2v(parts[a].Position); l.To=w2v(parts[b].Position)
-                            l.Color=Settings.Skeleton_Color; l.Thickness=Settings.Skeleton_Thickness; l.Visible=true
+                            l.Color=Settings.Skeleton_Color; l.Thickness=Settings.Skeleton_Thickness*detailScale; l.Visible=true
                         else l.Visible=false end end
                         draw("Head","UpperTorso",L.sk_head); draw("UpperTorso","LowerTorso",L.sk_torso)
                         draw("UpperTorso","LeftUpperArm",L.sk_la); draw("UpperTorso","RightUpperArm",L.sk_ra)
@@ -448,8 +439,8 @@ local function ESP(plr)
                         L.sk_ll.Visible=false; L.sk_rl.Visible=false
                     end
 
-                    if Settings.Distance_Enabled and not far then
-                        L.disttext.Text=distStr; L.disttext.Size=Settings.Distance_Size
+                    if Settings.Distance_Enabled then
+                        L.disttext.Text=distStr; L.disttext.Size=math.max(8,math.round(Settings.Distance_Size*detailScale))
                         L.disttext.Color=Settings.Distance_Color
                         L.disttext.Position=Vector2.new(HP.X-DY,boxBot+4)
                         L.disttext.Visible=true
@@ -459,7 +450,7 @@ local function ESP(plr)
                     Visibility(false,L)
                     for _,d in ipairs(L.corners) do d.Visible=false end
                     for _,d in ipairs(L.cornerBlack) do d.Visible=false end
-                    if Settings.Arrow_Enabled and not far then
+                    if Settings.Arrow_Enabled then
                         local delta=hrp.Position-cam.CFrame.Position
                         if delta.Magnitude<0.001 then L.arrow.Visible=false; return end
                         local dir=delta.Unit
@@ -469,7 +460,7 @@ local function ESP(plr)
                         local dotR=dir:Dot(right); local dotU=dir:Dot(Vector3.new(0,1,0))
                         local angle=math.atan2(dotR,-dotU); local R=Settings.Arrow_Radius
                         local pos=screenCenter+Vector2.new(math.sin(angle)*R,-math.cos(angle)*R)
-                        L.arrow.Text="▲"; L.arrow.Size=Settings.Arrow_Size
+                        L.arrow.Text="▲"; L.arrow.Size=math.max(8,math.round(Settings.Arrow_Size*detailScale))
                         L.arrow.Color=Settings.Arrow_Color; L.arrow.Position=pos; L.arrow.Visible=true
                     else L.arrow.Visible=false end
                 end
@@ -2070,7 +2061,7 @@ local uiTranslations={
 
 -- NineUI is loaded separately from the repository. Pin the rollback commit
 -- so a cached main URL cannot serve an incompatible API.
-local uiUrl="https://raw.githubusercontent.com/eye-9/nineUI/335c325c958a09c24b3cffbf1bcdf694a8552b2a/NineUI.lua"
+local uiUrl="https://raw.githubusercontent.com/eye-9/nineUI/9d4be296d09e8e31598bda6a7667d5ef47c7d1f1/NineUI.lua"
 local uiChunk,uiError=loadstring(game:HttpGet(uiUrl))
 assert(uiChunk,uiError)
 local NineUI=uiChunk()
@@ -2665,29 +2656,29 @@ espPage:SetPreview(function(host)
         track(player.CharacterAppearanceLoaded:Connect(function(character) preview:SetCharacter(character) end))
     end
     studio.updatePreview=function()
-        local far=Settings.AdaptiveESP_Enabled and previewDistance>Settings.AdaptiveESP_Distance
+        local detailScale=Settings.AdaptiveESP_Enabled and math.clamp(Settings.AdaptiveESP_Distance/math.max(previewDistance,1),0.7,1) or 1
         preview:SetOptions({
             PreviewScale=1+previewDistance/200,
-            Outline=Settings.Box_Enabled and not far,OutlineColor=Settings.Box_Color,
-            BoxStyle=far and "Full" or Settings.Box_Style,BoxSize=Settings.Box_Size_Mult,CornerLength=Settings.Box_CornerLength,
-            Thickness=Settings.Box_Thickness,Transparency=1-Settings.Box_Transparency,
-            Name=Settings.Name_Enabled and not far,NameText=(Settings.Name_Source=="Username" and player.Name or Settings.Name_Source=="Both" and (player.DisplayName.." (@"..player.Name..")") or player.DisplayName),
-            NameColor=Settings.Name_Color,NameSize=Settings.Name_Size,
+            Outline=Settings.Box_Enabled,OutlineColor=Settings.Box_Color,
+            BoxStyle=Settings.Box_Style,BoxSize=Settings.Box_Size_Mult,CornerLength=Settings.Box_CornerLength,
+            Thickness=Settings.Box_Thickness*detailScale,Transparency=1-Settings.Box_Transparency,
+            Name=Settings.Name_Enabled,NameText=(Settings.Name_Source=="Username" and player.Name or Settings.Name_Source=="Both" and (player.DisplayName.." (@"..player.Name..")") or player.DisplayName),
+            NameColor=Settings.Name_Color,NameSize=math.max(8,math.round(Settings.Name_Size*detailScale)),
             NameX=Settings.Name_OffsetX,NameY=Settings.Name_OffsetY,
-            NameOutline=Settings.Name_Outline,NameFormat=far and "Name" or Settings.Name_Format,
-            Distance=Settings.Distance_Enabled and not far,DistanceColor=Settings.Distance_Color,
-            DistanceSize=Settings.Distance_Size,DistanceText="24 "..Settings.Distance_Unit,
-            Health=Settings.Health_Enabled and not far,HealthWidth=Settings.Health_Width,HealthSegmented=Settings.Health_Segmented and not far,
+            NameOutline=Settings.Name_Outline,NameFormat=Settings.Name_Format,
+            Distance=Settings.Distance_Enabled,DistanceColor=Settings.Distance_Color,
+            DistanceSize=math.max(8,math.round(Settings.Distance_Size*detailScale)),DistanceText="24 "..Settings.Distance_Unit,
+            Health=Settings.Health_Enabled,HealthWidth=math.max(1,Settings.Health_Width*detailScale),HealthSegmented=Settings.Health_Segmented,
             HealthLength=Settings.Health_Fixed_Height,HealthOrientation=Settings.Health_Orientation,
             HealthX=Settings.Health_OffsetX,HealthY=Settings.Health_OffsetY,
-            HealthText=Settings.Health_ShowText and not far,HealthFormat=Settings.Health_Text_Format,
-            Highlight=Settings.Highlight_Enabled and not far,HighlightFill=Settings.Highlight_FillColor,
-            HighlightOutline=Settings.Highlight_OutlineColor,HighlightOpacity=far and 0 or Settings.Highlight_Transparency,
+            HealthText=Settings.Health_ShowText,HealthFormat=Settings.Health_Text_Format,
+            Highlight=Settings.Highlight_Enabled,HighlightFill=Settings.Highlight_FillColor,
+            HighlightOutline=Settings.Highlight_OutlineColor,HighlightOpacity=Settings.Highlight_Transparency,
             HighlightOutlineOpacity=Settings.Highlight_OutlineOpacity,
-            Skeleton=Settings.Skeleton_Enabled and not far,SkeletonColor=Settings.Skeleton_Color,
-            SkeletonThickness=Settings.Skeleton_Thickness,
-            Tracer=Settings.Tracer_Enabled and not far,TracerColor=Settings.Tracer_Color,
-            TracerThickness=Settings.Tracer_Thickness,TracerOrigin=Settings.Tracer_Origin
+            Skeleton=Settings.Skeleton_Enabled,SkeletonColor=Settings.Skeleton_Color,
+            SkeletonThickness=Settings.Skeleton_Thickness*detailScale,
+            Tracer=Settings.Tracer_Enabled,TracerColor=Settings.Tracer_Color,
+            TracerThickness=Settings.Tracer_Thickness*detailScale,TracerOrigin=Settings.Tracer_Origin
         })
     end
     studio.updatePreview()
