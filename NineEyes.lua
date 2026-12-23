@@ -1,11 +1,11 @@
 -- Startup errors are reported even if construction fails before the window opens.
 local startupWindow,settingsStartupWindow
 local startupOk,startupError=xpcall(function()
---// nine eyes v2.295 | by eye.9
+--// nine eyes v2.296 | by eye.9
 --// NineUI, ESP, Death Counter, FPS and network controls
 
 --// ================= SETTINGS =================
-local SCRIPT_VERSION = "2.295"
+local SCRIPT_VERSION = "2.296"
 local CONFIG_VERSION = 16
 
 local Settings = {
@@ -14,7 +14,7 @@ local Settings = {
     -- Tracer
     Tracer_Enabled=false, Tracer_Color=Color3.fromRGB(255,60,60), Tracer_Thickness=1, Tracer_Origin="Bottom", Tracer_FollowMouse=false,
     -- Health
-    Health_Enabled=false, Health_Width=3, Health_Offset=4, Health_OffsetX=-4, Health_OffsetY=0, Health_Orientation="Vertical", Health_Height_Mode="Fixed", Health_Fixed_Height=20,
+    Health_Enabled=false, Health_Width=3, Health_Offset=4, Health_OffsetX=-4, Health_OffsetY=0, Health_Orientation="Vertical", Health_Height_Mode="Character", Health_Fixed_Height=20,
     Health_ShowText=false, Health_Text_Size=13, Health_Text_Color=Color3.fromRGB(255,255,255),
     Health_Text_Outline=true, Health_Text_OffsetX=14, Health_Text_Format="HP",
     -- Skeleton
@@ -203,8 +203,6 @@ local function ESP(plr)
         cornerBlack={NewLine(Settings.Box_Thickness*2,Color3.new(0,0,0)),NewLine(Settings.Box_Thickness*2,Color3.new(0,0,0)),NewLine(Settings.Box_Thickness*2,Color3.new(0,0,0)),NewLine(Settings.Box_Thickness*2,Color3.new(0,0,0)),NewLine(Settings.Box_Thickness*2,Color3.new(0,0,0)),NewLine(Settings.Box_Thickness*2,Color3.new(0,0,0)),NewLine(Settings.Box_Thickness*2,Color3.new(0,0,0)),NewLine(Settings.Box_Thickness*2,Color3.new(0,0,0))},
         corners={NewLine(Settings.Box_Thickness,Settings.Box_Color),NewLine(Settings.Box_Thickness,Settings.Box_Color),NewLine(Settings.Box_Thickness,Settings.Box_Color),NewLine(Settings.Box_Thickness,Settings.Box_Color),NewLine(Settings.Box_Thickness,Settings.Box_Color),NewLine(Settings.Box_Thickness,Settings.Box_Color),NewLine(Settings.Box_Thickness,Settings.Box_Color),NewLine(Settings.Box_Thickness,Settings.Box_Color)},
         healthbar=NewLine(3,Color3.new(0,0,0)),
-        hpDiv1=NewLine(1,Color3.new(0,0,0)), hpDiv2=NewLine(1,Color3.new(0,0,0)),
-        hpDiv3=NewLine(1,Color3.new(0,0,0)), hpDiv4=NewLine(1,Color3.new(0,0,0)),
         greenhealth=NewLine(1.5,Color3.new(0,0,0)),
         healthtext=NewText(Settings.Health_Text_Size,Settings.Health_Text_Color),
         nametext=NewText(Settings.Name_Size,Settings.Name_Color),
@@ -214,6 +212,14 @@ local function ESP(plr)
         disttext=NewText(Settings.Distance_Size,Settings.Distance_Color),
         arrow=NewText(16,Settings.Arrow_Color),
     }
+    for i=1,5 do
+        L["hpSegmentBack"..i]=NewLine(1,Color3.new(0,0,0))
+        L["hpSegmentFill"..i]=NewLine(1,Color3.new(0,0,0))
+        pcall(function()
+            L["hpSegmentBack"..i].ZIndex=2
+            L["hpSegmentFill"..i].ZIndex=3
+        end)
+    end
     local hl=nil
     ESPRegistry[plr]={Drawings=L,Highlight=nil,Connection=nil}
 
@@ -259,7 +265,7 @@ local function ESP(plr)
                     local boxBot=math.max(topV.Y,botV.Y)
                     local DY=math.clamp((boxBot-boxTop)*0.25,2,500)*Settings.Box_Size_Mult
                     local boxLeft,boxRight=HP.X-DY,HP.X+DY
-                    local hr=hum.Health/hum.MaxHealth
+                    local hr=math.clamp(hum.Health/math.max(hum.MaxHealth,0.001),0,1)
                     local dist=(cam.CFrame.Position-hrp.Position).Magnitude
                     local unit=Settings.Distance_Unit=="m" and 1 or 3.28
                     local distStr=string.format("%d%s",math.floor(dist*unit),Settings.Distance_Unit)
@@ -318,13 +324,8 @@ local function ESP(plr)
 
                     if Settings.Health_Enabled then
                         local horizontal=Settings.Health_Orientation=="Horizontal"
-                        local fixed=true -- fixed-length bars are the default and only size mode
-                        local length
-                        if horizontal then
-                            length=fixed and Settings.Health_Fixed_Height or math.max(10,boxRight-boxLeft)
-                        else
-                            length=fixed and Settings.Health_Fixed_Height or math.max(10,boxBot-boxTop)
-                        end
+                        local length=horizontal and (boxRight-boxLeft) or (boxBot-boxTop)
+                        local width=math.min(Settings.Health_Width, length*0.12)
                         local ox=Settings.Health_OffsetX or -4
                         local oy=Settings.Health_OffsetY or 0
                         local x0,y0,x1,y1
@@ -345,8 +346,8 @@ local function ESP(plr)
                                 L.healthtext.Position=Vector2.new(x0-Settings.Health_Text_OffsetX,y0-length*hr-6)
                             end
                         end
-                        L.healthbar.Thickness=Settings.Health_Width+1.5
-                        L.greenhealth.Thickness=Settings.Health_Width
+                        L.healthbar.Thickness=width*1.5
+                        L.greenhealth.Thickness=width
                         L.greenhealth.Color=Color3.fromRGB(255,0,0):Lerp(Color3.fromRGB(0,255,0),hr)
                         if Settings.Health_ShowText then
                             local txt
@@ -357,18 +358,37 @@ local function ESP(plr)
                             L.healthtext.Color=Settings.Health_Text_Color; L.healthtext.Outline=Settings.Health_Text_Outline
                             L.healthtext.Visible=true
                         else L.healthtext.Visible=false end
-                        L.greenhealth.Visible=true; L.healthbar.Visible=true
-                        for i=1,4 do
-                            local d=L["hpDiv"..i]
-                            local x=x0+(x1-x0)*i/5
-                            local y=y0+(y1-y0)*i/5
-                            if horizontal then d.From=Vector2.new(x,y0-Settings.Health_Width/2); d.To=Vector2.new(x,y0+Settings.Health_Width/2)
-                            else d.From=Vector2.new(x0-Settings.Health_Width/2,y); d.To=Vector2.new(x0+Settings.Health_Width/2,y) end
-                            d.Thickness=1; d.Visible=Settings.Health_Segmented==true
+                        local segmented=Settings.Health_Segmented==true
+                        L.greenhealth.Visible=not segmented and hr>0
+                        L.healthbar.Visible=not segmented
+                        local count=math.min(5,math.max(1,math.floor(length/4)))
+                        local gap=math.min(length/count*0.35,math.max(1,width*0.6))
+                        local function point(t)
+                            return Vector2.new(x0+(x1-x0)*t,y0+(y1-y0)*t)
+                        end
+                        for i=1,5 do
+                            local back=L["hpSegmentBack"..i]
+                            local fill=L["hpSegmentFill"..i]
+                            back.Visible=false; fill.Visible=false
+                            if segmented and i<=count and length>0 then
+                                local a=(i-1)/count+(i>1 and gap/(2*length) or 0)
+                                local b=i/count-(i<count and gap/(2*length) or 0)
+                                back.From=point(a); back.To=point(b)
+                                back.Thickness=width*1.5; back.Visible=true
+                                local filled=math.min(b,hr)
+                                if filled>a then
+                                    fill.From=point(a); fill.To=point(filled)
+                                    fill.Thickness=width; fill.Color=L.greenhealth.Color
+                                    fill.Visible=true
+                                end
+                            end
                         end
                     else
                         L.greenhealth.Visible=false; L.healthbar.Visible=false; L.healthtext.Visible=false
-                        for i=1,4 do L["hpDiv"..i].Visible=false end
+                        for i=1,5 do
+                            L["hpSegmentBack"..i].Visible=false
+                            L["hpSegmentFill"..i].Visible=false
+                        end
                     end
 
                     if Settings.Name_Enabled then
@@ -2569,12 +2589,11 @@ local healthSec=section(espPage,"Health Bar","Left")
 addToggle(healthSec,"Enable Health",function() return Settings.Health_Enabled end,function(v) Settings.Health_Enabled=v; if studio.updatePreview then studio.updatePreview() end end,"esp/health",true)
 addDropdown(healthSec,"Orientation",{"Horizontal","Vertical"},function() return Settings.Health_Orientation end,function(v) Settings.Health_Orientation=v; if studio.updatePreview then studio.updatePreview() end end)
 addSlider(healthSec,"Bar Width",1,8,0.5,function() return Settings.Health_Width end,function(v) Settings.Health_Width=v; if studio.updatePreview then studio.updatePreview() end end)
-addSlider(healthSec,"Bar Length",10,20,1,function() return Settings.Health_Fixed_Height end,function(v) Settings.Health_Fixed_Height=v; if studio.updatePreview then studio.updatePreview() end end)
 addSlider(healthSec,"Offset X",-100,100,1,function() return Settings.Health_OffsetX end,function(v) Settings.Health_OffsetX=v; if studio.updatePreview then studio.updatePreview() end end)
 addSlider(healthSec,"Offset Y",-100,100,1,function() return Settings.Health_OffsetY end,function(v) Settings.Health_OffsetY=v; if studio.updatePreview then studio.updatePreview() end end)
 addToggle(healthSec,"Health Text",function() return Settings.Health_ShowText end,function(v) Settings.Health_ShowText=v; if studio.updatePreview then studio.updatePreview() end end)
 addDropdown(healthSec,"Health Format",{"HP","HP/MAX","PERCENT"},function() return Settings.Health_Text_Format end,function(v) Settings.Health_Text_Format=v; if studio.updatePreview then studio.updatePreview() end end)
-addToggle(healthSec,"Segmented HP",function() return Settings.Health_Segmented end,function(v) Settings.Health_Segmented=v end)
+addToggle(healthSec,"Segmented HP",function() return Settings.Health_Segmented end,function(v) Settings.Health_Segmented=v; if studio.updatePreview then studio.updatePreview() end end)
 local otherESPSec=section(espPage,"Other ESP","Right")
 addToggle(otherESPSec,"Tracer",function() return Settings.Tracer_Enabled end,function(v) Settings.Tracer_Enabled=v; if studio.updatePreview then studio.updatePreview() end end,"esp/tracer",true)
 addColor(otherESPSec,"Tracer Color",function() return Settings.Tracer_Color end,function(v) Settings.Tracer_Color=v; if studio.updatePreview then studio.updatePreview() end end)
