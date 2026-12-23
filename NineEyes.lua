@@ -1,11 +1,11 @@
 -- Startup errors are reported even if construction fails before the window opens.
 local startupWindow,settingsStartupWindow
 local startupOk,startupError=xpcall(function()
---// nine eyes v2.305 | by eye.9
+--// nine eyes v2.306 | by eye.9
 --// NineUI, ESP, Death Counter, FPS and network controls
 
 --// ================= SETTINGS =================
-local SCRIPT_VERSION = "2.305"
+local SCRIPT_VERSION = "2.306"
 local CONFIG_VERSION = 16
 
 local Settings = {
@@ -2290,7 +2290,7 @@ local uiTranslations={
 
 -- NineUI is loaded separately from the repository. Pin the rollback commit
 -- so a cached main URL cannot serve an incompatible API.
-local uiUrl="https://raw.githubusercontent.com/eye-9/nineUI/04269fd25e4d763314a48c0c3440940ddf080eaf/NineUI.lua"
+local uiUrl="https://raw.githubusercontent.com/eye-9/nineUI/f0717a705443a2912f8d26312bbfb00bf71d4471/NineUI.lua"
 local uiChunk,uiError=loadstring(game:HttpGet(uiUrl))
 assert(uiChunk,uiError)
 local NineUI=uiChunk()
@@ -3030,8 +3030,9 @@ do
         copy.Parent=previewWorld; previewModel=copy
         copy:PivotTo(CFrame.new())
         local bounds,size=copy:GetBoundingBox()
-        local dist=math.max(size.Y,size.X)*1.6
-        previewCamera.CFrame=CFrame.lookAt(bounds.Position+Vector3.new(0,0,-dist),bounds.Position)
+        local dist=math.max(size.Y,size.X)*1.75
+        local focus=bounds.Position+Vector3.new(0,size.Y*.035,0)
+        previewCamera.CFrame=CFrame.lookAt(focus+Vector3.new(0,0,-dist),focus)
     end
     local function playPreview()
         stopPreview()
@@ -3062,19 +3063,40 @@ do
         if studioOpen then return end
         if not animWindow or animWindow:IsDestroyed() then
             local ok,err=pcall(function()
-                animWindow=NineUI.CreateWindow({ID="nineeyes-anim-studio",Title="Anim Studio",Width=760,Height=550,
-                    Theme="Carbon",Language=Settings.UILanguage,Translations=uiTranslations,Key=Enum.KeyCode.Unknown,DeferOpen=true})
+                animWindow=NineUI.CreateWindow({ID="nineeyes-anim-studio",Title="Anim Studio",Width=1040,Height=690,
+                    Theme="Carbon",Language=Settings.UILanguage,Translations=uiTranslations,Key=Enum.KeyCode.Unknown,
+                    DeferOpen=true,FixedWindow=true,HideToolbarControls=true,HideFooter=true,
+                    OnClose=function() closeStudio() end})
+                studio.animWindow=animWindow
+                animWindow:LockLayout(true)
                 animWindow:SetAccent(Settings.UIAccentColor)
-                local pane=animWindow:SetSidePane(260)
-                previewView=Instance.new("ViewportFrame")
-                previewView.Size=UDim2.new(1,-12,1,-12); previewView.Position=UDim2.fromOffset(6,6)
-                previewView.BackgroundColor3=Settings.Preview_BackgroundBottom; previewView.BorderSizePixel=0; previewView.Parent=pane
-                local gradient=Instance.new("UIGradient",previewView)
+                local pane=animWindow:SetSidePane(300)
+                local stack=Instance.new("UIListLayout",pane)
+                stack.SortOrder=Enum.SortOrder.LayoutOrder; stack.Padding=UDim.new(0,8)
+                local padding=Instance.new("UIPadding",pane)
+                padding.PaddingLeft=UDim.new(0,8); padding.PaddingRight=UDim.new(0,8)
+                padding.PaddingTop=UDim.new(0,8); padding.PaddingBottom=UDim.new(0,8)
+                local panel=Instance.new("Frame")
+                panel.LayoutOrder=1; panel.Size=UDim2.new(1,0,1,-108)
+                panel.BackgroundColor3=Settings.Preview_BackgroundBottom; panel.BorderSizePixel=0
+                panel.ClipsDescendants=true; panel.Parent=pane
+                local gradient=Instance.new("UIGradient",panel)
                 gradient.Rotation=90; gradient.Color=ColorSequence.new(Settings.Preview_BackgroundTop,Settings.Preview_BackgroundBottom)
-                previewView.Ambient=Color3.fromRGB(175,175,185)
+                previewView=Instance.new("ViewportFrame")
+                previewView.Size=UDim2.new(1,-8,1,-8); previewView.Position=UDim2.fromOffset(4,4)
+                previewView.BackgroundTransparency=1; previewView.BorderSizePixel=0; previewView.Parent=panel
+                previewView.Ambient=Color3.fromRGB(220,220,220)
+                previewView.LightColor=Color3.new(1,1,1); previewView.LightDirection=Vector3.new(-1,-1,-1)
                 previewWorld=Instance.new("WorldModel",previewView)
                 previewCamera=Instance.new("Camera",previewView); previewCamera.FieldOfView=35; previewView.CurrentCamera=previewCamera
-                local controls=animWindow:Tab("Animations"):Section("Playback")
+                local animationPage=animWindow:Tab("Animations")
+                local previewActions=animationPage:PreviewSection("Preview",pane)
+                previewActions.Frame.LayoutOrder=2
+                previewActions:Button("Preview animation",playPreview)
+                previewActions:Button("Stop preview",stopPreview)
+                local controls=animationPage:Section("Playback",{Width="Full"})
+                local controlPadding=controls.Frame:FindFirstChildOfClass("UIPadding")
+                if controlPadding then controlPadding.PaddingLeft=UDim.new(0,16); controlPadding.PaddingRight=UDim.new(0,16) end
                 addDropdown(controls,"Animation",choices,function()
                     return table.find(choices,Settings.AnimationChoice) and Settings.AnimationChoice or "Animation1"
                 end,function(v) Settings.AnimationChoice=v end)
@@ -3098,7 +3120,6 @@ do
                 end)
                 table.insert(UIRefreshers,function() if animWindow and not animWindow:IsDestroyed() then key:Set(Settings.AnimationKey or "None",true) end end)
                 addButton(controls,"Play",play); addButton(controls,"Stop",stop)
-                addButton(controls,"Preview animation",playPreview); addButton(controls,"Stop preview",stopPreview)
                 local ids=animWindow:Tab("Animation IDs"):Section("Animation IDs")
                 for _,entry in ipairs({{"Animation1 ID","AnimationRobotId"},{"Animation2 ID","AnimationRightId"},
                     {"Animation3 ID","AnimationLeftId"},{"Animation4 ID","AnimationHandstandId"},
@@ -3108,9 +3129,8 @@ do
                     table.insert(UIRefreshers,function() if animWindow and not animWindow:IsDestroyed() then input:Set(Settings[setting] or "",true) end end)
                 end
                 addLabel(ids,"Use published R6 animation IDs.")
-                addButton(controls,"Close Studio",closeStudio)
                 animWindow:OnUnload(function()
-                    closeStudio(); clearPreview(); animWindow=nil
+                    closeStudio(); clearPreview(); animWindow=nil; studio.animWindow=nil
                 end)
                 local started,reason=animWindow:Start()
                 assert(started,reason or "Anim Studio failed to start")
@@ -3129,8 +3149,7 @@ do
             animWindow:SetLanguage(Settings.UILanguage)
             animWindow:ApplyPalette(Window:GetAppearance().Colors)
             animWindow:SetStyle(Settings.UIStyle); animWindow:SetFont(Settings.UIFont)
-            animWindow:SetScale(Settings.UIScale or 1)
-            local gradient=previewView:FindFirstChildOfClass("UIGradient")
+            local gradient=previewView.Parent:FindFirstChildOfClass("UIGradient")
             if gradient then gradient.Color=ColorSequence.new(Settings.Preview_BackgroundTop,Settings.Preview_BackgroundBottom) end
         end)
         Window:SetVisible(false); animWindow:SetVisible(true)
@@ -4819,7 +4838,7 @@ task.defer(function()
             {Name="Game controls",X=.36,Y=.86,Width=.28,Height=.14},
         }
         studio.responsive=Settings.Studio_Responsive; studio.safeZones=Settings.Studio_SafeZones
-        studio.options={Name="NineEyesOverlay",Parent=Window.Gui.Parent,Snap=Settings.Studio_Snap,
+        studio.options={Name="NineEyesOverlay",Parent=Window.Gui.Parent,DisplayOrder=19,Snap=Settings.Studio_Snap,
             SnapDistance=Settings.Studio_SnapDistance,MoveItems=false,Responsive=studio.responsive,
             ReferenceWidth=Settings.Studio_RefWidth,ReferenceHeight=Settings.Studio_RefHeight,
             SafeZones=studio.zones,ShowSafeZones=studio.safeZones,ToggleKey=function() return Window:GetHotkey() end,
@@ -4873,10 +4892,74 @@ task.defer(function()
         warn("NineEyes overlay initialization failed: "..tostring(err))
     end
 end)
+-- Keep HUD elements outside visible menu rectangles, including the fallback drawings.
+studio.makeOcclusion=function()
+    local guiService=game:GetService("GuiService")
+    local function overlaps(a,as,b,bs)
+        return a.X<b.X+bs.X and a.X+as.X>b.X and a.Y<b.Y+bs.Y and a.Y+as.Y>b.Y
+    end
+    local function menuRects()
+        local result={}
+        local inset=guiService:GetGuiInset()
+        local function add(frame,gui)
+            if frame and frame.Parent and frame.Visible and gui and gui.Enabled then
+                local pos=frame.AbsolutePosition
+                if not gui.IgnoreGuiInset then pos=pos+inset end
+                table.insert(result,{pos,frame.AbsoluteSize})
+            end
+        end
+        add(Window.Window,Window.Gui)
+        add(settingsPanel,settingsWindow.Gui)
+        local aw=studio.animWindow
+        if aw and not aw:IsDestroyed() then
+            local root=aw.Gui:FindFirstChildOfClass("Frame")
+            add(root and root:FindFirstChildOfClass("Frame"),aw.Gui)
+        end
+        return result
+    end
+    local function covered(pos,size,rects)
+        for _,r in ipairs(rects) do if overlaps(pos,size,r[1],r[2]) then return true end end
+        return false
+    end
+    return function()
+        local rects=menuRects()
+        if studio.overlay then
+            if studio.editing then return end
+            for _,group in ipairs({studio.stats,studio.hpGroup,studio.hpTextGroup}) do
+                local frame=group.Frame
+                frame.BackgroundTransparency=covered(frame.AbsolutePosition,frame.AbsoluteSize,rects) and 1 or 1-group.Opacity
+                for _,item in ipairs(group.Items) do
+                    local f=item.Frame
+                    f.Visible=item.Visible and not covered(f.AbsolutePosition,f.AbsoluteSize,rects)
+                end
+            end
+        else
+            local enabled=Settings.Overlay_Enabled and not Unloaded
+            local function drawing(obj,visible,isText)
+                if not obj then return end
+                local size=isText and obj.TextBounds or obj.Size
+                if typeof(size)~="Vector2" then size=Vector2.zero end
+                obj.Visible=enabled and visible and not covered(obj.Position,size,rects)
+            end
+            drawing(Counter.fpsText,Settings.Overlay_ShowFPS,true)
+            drawing(Counter.msText,Settings.Overlay_ShowMS,true)
+            drawing(Counter.watermarkText,Settings.Overlay_ShowWatermark,true)
+            drawing(Counter.hpBack,Settings.Overlay_ShowHPBar,false)
+            drawing(Counter.hpBorder,Settings.Overlay_ShowHPBar and Settings.Overlay_HPBorderWidth>0,false)
+            local hp,maxHp=currentPlayerHealth()
+            drawing(Counter.hpFill,Settings.Overlay_ShowHPBar and hp>0 and maxHp>0,false)
+            drawing(Counter.hpText,Settings.Overlay_ShowHPText,true)
+        end
+    end
+end
 track(RunService.RenderStepped:Connect(function()
     if Unloaded then return end
     fpsCount=fpsCount+1
     updateOverlay()
+    if not studio.updateOcclusion and studio.makeOcclusion then
+        studio.updateOcclusion=studio.makeOcclusion(); studio.makeOcclusion=nil
+    end
+    if studio.updateOcclusion then studio.updateOcclusion() end
 end))
 
 --// v2.221: Luau type and deprecated API fixes on the v2.220 recovery base.
