@@ -264,9 +264,6 @@ local function ESP(plr)
                     local unit=Settings.Distance_Unit=="m" and 1 or 3.28
                     local distStr=string.format("%d%s",math.floor(dist*unit),Settings.Distance_Unit)
                     local espColor=Settings.Box_Color
-                    if Settings.FriendColors and isFriendCached(plr) then
-                        espColor=Color3.fromRGB(70,220,130)
-                    end
 
                     if Settings.Box_Enabled then
                         local full=Settings.Box_Style=="Full"
@@ -2558,8 +2555,8 @@ addSlider(boxSec,"Transparency",0,1,0.05,function() return Settings.Box_Transpar
 addDropdown(boxSec,"Box Style",{"Corners","Full"},function() return Settings.Box_Style end,function(v) Settings.Box_Style=v; if studio.updatePreview then studio.updatePreview() end end)
 addSlider(boxSec,"Corner Length",0.05,0.5,0.01,function() return Settings.Box_CornerLength end,function(v) Settings.Box_CornerLength=v; if studio.updatePreview then studio.updatePreview() end end)
 local nameSec=section(espPage,"Name / Distance","Right")
-addDropdown(nameSec,"Name Source",{"DisplayName","Username","Both"},function() return Settings.Name_Source end,function(v) Settings.Name_Source=v end)
 addToggle(nameSec,"Name ESP",function() return Settings.Name_Enabled end,function(v) Settings.Name_Enabled=v; if studio.updatePreview then studio.updatePreview() end end,"esp/name",true)
+addDropdown(nameSec,"Name Source",{"DisplayName","Username","Both"},function() return Settings.Name_Source end,function(v) Settings.Name_Source=v end)
 addColor(nameSec,"Name Color",function() return Settings.Name_Color end,function(v) Settings.Name_Color=v; if studio.updatePreview then studio.updatePreview() end end)
 addSlider(nameSec,"Name Size",8,24,1,function() return Settings.Name_Size end,function(v) Settings.Name_Size=v; if studio.updatePreview then studio.updatePreview() end end)
 addToggle(nameSec,"Name Outline",function() return Settings.Name_Outline end,function(v) Settings.Name_Outline=v; if studio.updatePreview then studio.updatePreview() end end)
@@ -2579,7 +2576,6 @@ addToggle(healthSec,"Health Text",function() return Settings.Health_ShowText end
 addDropdown(healthSec,"Health Format",{"HP","HP/MAX","PERCENT"},function() return Settings.Health_Text_Format end,function(v) Settings.Health_Text_Format=v; if studio.updatePreview then studio.updatePreview() end end)
 addToggle(healthSec,"Segmented HP",function() return Settings.Health_Segmented end,function(v) Settings.Health_Segmented=v end)
 local otherESPSec=section(espPage,"Other ESP","Right")
-addToggle(otherESPSec,"Friend Colors",function() return Settings.FriendColors end,function(v) Settings.FriendColors=v; if studio.updatePreview then studio.updatePreview() end end,"esp/friend_colors")
 addToggle(otherESPSec,"Tracer",function() return Settings.Tracer_Enabled end,function(v) Settings.Tracer_Enabled=v; if studio.updatePreview then studio.updatePreview() end end,"esp/tracer",true)
 addColor(otherESPSec,"Tracer Color",function() return Settings.Tracer_Color end,function(v) Settings.Tracer_Color=v; if studio.updatePreview then studio.updatePreview() end end)
 addSlider(otherESPSec,"Tracer Thickness",1,6,1,function() return Settings.Tracer_Thickness end,function(v) Settings.Tracer_Thickness=v; if studio.updatePreview then studio.updatePreview() end end)
