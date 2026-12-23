@@ -1,11 +1,11 @@
 -- Startup errors are reported even if construction fails before the window opens.
 local startupWindow,settingsStartupWindow
 local startupOk,startupError=xpcall(function()
---// nine eyes v2.297 | by eye.9
+--// nine eyes v2.298 | by eye.9
 --// NineUI, ESP, Death Counter, FPS and network controls
 
 --// ================= SETTINGS =================
-local SCRIPT_VERSION = "2.297"
+local SCRIPT_VERSION = "2.298"
 local CONFIG_VERSION = 16
 
 local Settings = {
@@ -254,8 +254,17 @@ local function ESP(plr)
             if not cam then return end
             local ch=plr.Character; local hum=ch and ch:FindFirstChild("Humanoid")
             local hrp=ch and ch:FindFirstChild("HumanoidRootPart"); local hd=ch and ch:FindFirstChild("Head")
-            local far=Settings.AdaptiveESP_Enabled and hrp~=nil and
-                (cam.CFrame.Position-hrp.Position).Magnitude>Settings.AdaptiveESP_Distance
+            local viewer=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+            local origin=viewer and viewer.Position or cam.CFrame.Position
+            local distance=hrp and (origin-hrp.Position).Magnitude or math.huge
+            local far=Settings.AdaptiveESP_Enabled and distance>Settings.AdaptiveESP_Distance
+            if far then
+                if hl then hl.Enabled=false end
+                Visibility(false,L)
+                for _,d in ipairs(L.corners) do d.Visible=false end
+                for _,d in ipairs(L.cornerBlack) do d.Visible=false end
+                return
+            end
             ensureHL()
             if hl then
                 hl.Enabled=Settings.Highlight_Enabled
@@ -273,7 +282,7 @@ local function ESP(plr)
                     local DY=math.clamp((boxBot-boxTop)*0.25,2,500)*Settings.Box_Size_Mult
                     local boxLeft,boxRight=HP.X-DY,HP.X+DY
                     local hr=math.clamp(hum.Health/math.max(hum.MaxHealth,0.001),0,1)
-                    local dist=(cam.CFrame.Position-hrp.Position).Magnitude
+                    local dist=distance
                     local unit=Settings.Distance_Unit=="m" and 1 or 3.28
                     local distStr=string.format("%d%s",math.floor(dist*unit),Settings.Distance_Unit)
                     local espColor=Settings.Box_Color
@@ -2061,7 +2070,7 @@ local uiTranslations={
 
 -- NineUI is loaded separately from the repository. Pin the rollback commit
 -- so a cached main URL cannot serve an incompatible API.
-local uiUrl="https://raw.githubusercontent.com/eye-9/nineUI/dc3835be92794d9c2937e4bfaccfe50011fe76ae/NineUI.lua"
+local uiUrl="https://raw.githubusercontent.com/eye-9/nineUI/335c325c958a09c24b3cffbf1bcdf694a8552b2a/NineUI.lua"
 local uiChunk,uiError=loadstring(game:HttpGet(uiUrl))
 assert(uiChunk,uiError)
 local NineUI=uiChunk()
@@ -2629,78 +2638,27 @@ espPage:SetPreview(function(host)
     scroll.BorderSizePixel=0; scroll.ScrollBarThickness=3
     scroll.CanvasSize=UDim2.new(); scroll.AutomaticCanvasSize=Enum.AutomaticSize.Y; scroll.Parent=host
     local body=Instance.new("Frame")
-    body.Size=UDim2.new(1,-6,0,0); body.AutomaticSize=Enum.AutomaticSize.Y
-    body.BackgroundTransparency=1; body.Parent=scroll
+    body.Position=UDim2.fromOffset(4,0); body.Size=UDim2.new(1,-8,0,0)
+    body.AutomaticSize=Enum.AutomaticSize.Y; body.BackgroundTransparency=1; body.Parent=scroll
     local layout=Instance.new("UIListLayout")
-    layout.Padding=UDim.new(0,6); layout.Parent=body
+    layout.SortOrder=Enum.SortOrder.LayoutOrder; layout.Padding=UDim.new(0,8); layout.Parent=body
     local avatar=Instance.new("Frame")
-    avatar.Size=UDim2.new(1,0,0,210); avatar.BackgroundColor3=Color3.fromRGB(38,41,43)
+    avatar.LayoutOrder=1; avatar.Size=UDim2.new(1,0,0,210)
+    avatar.BackgroundColor3=Color3.fromRGB(38,41,43)
     avatar.BorderSizePixel=0; avatar.Parent=body
     local preview=NineUI.CreateMannequinPreview(avatar)
-    local function caption(text,height)
-        local label=Instance.new("TextLabel")
-        label.Size=UDim2.new(1,-8,0,height); label.BackgroundTransparency=1
-        label.Text=text; label.TextColor3=Color3.fromRGB(235,235,240)
-        label.Font=Enum.Font.GothamMedium; label.TextSize=12
-        label.TextXAlignment=Enum.TextXAlignment.Left; label.Parent=body
-        return label
-    end
-    caption("General ESP",22)
-    local toggle=Instance.new("TextButton")
-    toggle.Size=UDim2.new(1,-4,0,28); toggle.Font=Enum.Font.GothamMedium
-    toggle.TextSize=12; toggle.TextColor3=Color3.new(1,1,1); toggle.Parent=body
-    local syncControls
-    local function slider(label,minv,maxv,step,get,set)
-        local title=caption("",18)
-        local bar=Instance.new("TextButton")
-        bar.Size=UDim2.new(1,-8,0,12); bar.BackgroundColor3=Color3.fromRGB(53,56,59)
-        bar.BorderSizePixel=0; bar.Text=""; bar.AutoButtonColor=false; bar.Parent=body
-        local fill=Instance.new("Frame")
-        fill.BackgroundColor3=Color3.fromRGB(180,181,201); fill.BorderSizePixel=0; fill.Parent=bar
-        local function sync()
-            local v=get()
-            title.Text=label.."  "..tostring(v)
-            fill.Size=UDim2.fromScale((v-minv)/(maxv-minv),1)
-        end
-        local dragging=false
-        local function update(x)
-            local f=math.clamp((x-bar.AbsolutePosition.X)/math.max(1,bar.AbsoluteSize.X),0,1)
-            set(math.clamp(minv+math.floor(f*(maxv-minv)/step+0.5)*step,minv,maxv))
-            sync()
-        end
-        bar.InputBegan:Connect(function(input)
-            if input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch then
-                dragging=input; update(input.Position.X)
-            end
-        end)
-        track(UIS.InputChanged:Connect(function(input)
-            if dragging and (input==dragging or input.UserInputType==Enum.UserInputType.MouseMovement) then update(input.Position.X) end
-        end))
-        track(UIS.InputEnded:Connect(function(input)
-            if input==dragging then dragging=false end
-        end))
-        sync()
-        return sync
-    end
-    local refreshDistance=slider("Adaptive distance (studs)",25,1000,25,function() return Settings.AdaptiveESP_Distance end,
-        function(v)
-            Settings.AdaptiveESP_Distance=v
-            if studio.updatePreview then studio.updatePreview() end
-        end)
-    local refreshPreview=slider("Preview distance (studs)",0,1000,25,function() return previewDistance end,
-        function(v) previewDistance=v; if studio.updatePreview then studio.updatePreview() end end)
-    syncControls=function()
-        toggle.Text=Settings.AdaptiveESP_Enabled and "Adaptive ESP  ON" or "Adaptive ESP  OFF"
-        toggle.BackgroundColor3=Settings.AdaptiveESP_Enabled and Color3.fromRGB(75,88,103) or Color3.fromRGB(47,50,53)
-        refreshDistance(); refreshPreview()
-    end
-    toggle.Activated:Connect(function()
-        Settings.AdaptiveESP_Enabled=not Settings.AdaptiveESP_Enabled
-        syncControls()
-        if studio.updatePreview then studio.updatePreview() end
+    local general=espPage:PreviewSection("General ESP",body)
+    general.Frame.LayoutOrder=2
+    local function refreshPreview() if studio.updatePreview then studio.updatePreview() end end
+    addToggle(general,"Adaptive ESP",function() return Settings.AdaptiveESP_Enabled end,function(v)
+        Settings.AdaptiveESP_Enabled=v; refreshPreview()
     end)
-    syncControls()
-    table.insert(UIRefreshers,syncControls)
+    addSlider(general,"Distance limit",25,1000,25,function() return Settings.AdaptiveESP_Distance end,function(v)
+        Settings.AdaptiveESP_Distance=v; refreshPreview()
+    end)
+    addSlider(general,"Preview distance",0,1000,25,function() return previewDistance end,function(v)
+        previewDistance=v; refreshPreview()
+    end)
     preview:SetCharacter(player.Character)
     track(player.CharacterAdded:Connect(function(character) preview:SetCharacter(character) end))
     if player.CharacterAppearanceLoaded then
@@ -2710,20 +2668,20 @@ espPage:SetPreview(function(host)
         local far=Settings.AdaptiveESP_Enabled and previewDistance>Settings.AdaptiveESP_Distance
         preview:SetOptions({
             PreviewScale=1+previewDistance/200,
-            Outline=Settings.Box_Enabled,OutlineColor=Settings.Box_Color,
+            Outline=Settings.Box_Enabled and not far,OutlineColor=Settings.Box_Color,
             BoxStyle=far and "Full" or Settings.Box_Style,BoxSize=Settings.Box_Size_Mult,CornerLength=Settings.Box_CornerLength,
             Thickness=Settings.Box_Thickness,Transparency=1-Settings.Box_Transparency,
-            Name=Settings.Name_Enabled,NameText=(Settings.Name_Source=="Username" and player.Name or Settings.Name_Source=="Both" and (player.DisplayName.." (@"..player.Name..")") or player.DisplayName),
+            Name=Settings.Name_Enabled and not far,NameText=(Settings.Name_Source=="Username" and player.Name or Settings.Name_Source=="Both" and (player.DisplayName.." (@"..player.Name..")") or player.DisplayName),
             NameColor=Settings.Name_Color,NameSize=Settings.Name_Size,
             NameX=Settings.Name_OffsetX,NameY=Settings.Name_OffsetY,
             NameOutline=Settings.Name_Outline,NameFormat=far and "Name" or Settings.Name_Format,
             Distance=Settings.Distance_Enabled and not far,DistanceColor=Settings.Distance_Color,
             DistanceSize=Settings.Distance_Size,DistanceText="24 "..Settings.Distance_Unit,
-            Health=Settings.Health_Enabled,HealthWidth=Settings.Health_Width,HealthSegmented=Settings.Health_Segmented and not far,
+            Health=Settings.Health_Enabled and not far,HealthWidth=Settings.Health_Width,HealthSegmented=Settings.Health_Segmented and not far,
             HealthLength=Settings.Health_Fixed_Height,HealthOrientation=Settings.Health_Orientation,
             HealthX=Settings.Health_OffsetX,HealthY=Settings.Health_OffsetY,
             HealthText=Settings.Health_ShowText and not far,HealthFormat=Settings.Health_Text_Format,
-            Highlight=Settings.Highlight_Enabled,HighlightFill=Settings.Highlight_FillColor,
+            Highlight=Settings.Highlight_Enabled and not far,HighlightFill=Settings.Highlight_FillColor,
             HighlightOutline=Settings.Highlight_OutlineColor,HighlightOpacity=far and 0 or Settings.Highlight_Transparency,
             HighlightOutlineOpacity=Settings.Highlight_OutlineOpacity,
             Skeleton=Settings.Skeleton_Enabled and not far,SkeletonColor=Settings.Skeleton_Color,
