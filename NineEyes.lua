@@ -1,11 +1,11 @@
 -- Startup errors are reported even if construction fails before the window opens.
 local startupWindow,settingsStartupWindow
 local startupOk,startupError=xpcall(function()
---// nine eyes v2.306 | by eye.9
+--// nine eyes v2.307 | by eye.9
 --// NineUI, ESP, Death Counter, FPS and network controls
 
 --// ================= SETTINGS =================
-local SCRIPT_VERSION = "2.306"
+local SCRIPT_VERSION = "2.307"
 local CONFIG_VERSION = 16
 
 local Settings = {
@@ -2999,9 +2999,22 @@ do
     local animSec=section(dcPage,"Animations","Left")
     local animWindow,blur,previewView,previewWorld,previewCamera,previewModel,previewTrack,previewAsset
     local studioOpen=false
+    studio.resetPreviewPose=function(model)
+        if not model or not model.Parent then return end
+        for _,joint in ipairs(model:GetDescendants()) do
+            if joint:IsA("Motor6D") or joint:IsA("Bone") then joint.Transform=CFrame.identity end
+        end
+    end
     local function stopPreview()
         if previewTrack then pcall(function() previewTrack:Stop(0); previewTrack:Destroy() end); previewTrack=nil end
         if previewAsset then previewAsset:Destroy(); previewAsset=nil end
+        local model=previewModel
+        studio.resetPreviewPose(model)
+        if model then
+            RunService.PreSimulation:Once(function()
+                if not previewTrack and previewModel==model then studio.resetPreviewPose(model) end
+            end)
+        end
     end
     local function clearPreview()
         stopPreview()
@@ -3017,6 +3030,8 @@ do
         if not ok or not copy then return end
         for _,obj in ipairs(copy:GetDescendants()) do
             if obj:IsA("BaseScript") or obj:IsA("ModuleScript") or obj:IsA("Tool") or obj:IsA("Animator") then obj:Destroy()
+            elseif obj:IsA("Motor6D") or obj:IsA("Bone") then
+                obj.Transform=CFrame.identity
             elseif obj:IsA("BasePart") then
                 obj.CanCollide=false; obj.CanTouch=false; obj.CanQuery=false
                 obj.Anchored=obj.Name=="HumanoidRootPart"
@@ -3030,8 +3045,11 @@ do
         copy.Parent=previewWorld; previewModel=copy
         copy:PivotTo(CFrame.new())
         local bounds,size=copy:GetBoundingBox()
-        local dist=math.max(size.Y,size.X)*1.75
-        local focus=bounds.Position+Vector3.new(0,size.Y*.035,0)
+        local viewport=previewView.AbsoluteSize
+        local aspect=viewport.Y>0 and math.max(.1,viewport.X/viewport.Y) or .65
+        local tangent=math.tan(math.rad(previewCamera.FieldOfView/2))
+        local dist=(math.max(size.Y/(2*tangent),size.X/(2*tangent*aspect))+size.Z/2)*1.12
+        local focus=bounds.Position+Vector3.new(0,size.Y*.025,0)
         previewCamera.CFrame=CFrame.lookAt(focus+Vector3.new(0,0,-dist),focus)
     end
     local function playPreview()
@@ -3065,19 +3083,14 @@ do
             local ok,err=pcall(function()
                 animWindow=NineUI.CreateWindow({ID="nineeyes-anim-studio",Title="Anim Studio",Width=1040,Height=690,
                     Theme="Carbon",Language=Settings.UILanguage,Translations=uiTranslations,Key=Enum.KeyCode.Unknown,
-                    DeferOpen=true,FixedWindow=true,HideToolbarControls=true,HideFooter=true,
+                    DeferOpen=true,FixedWindow=true,HideToolbarControls=true,HideFooter=true,HideTabs=true,
                     OnClose=function() closeStudio() end})
                 studio.animWindow=animWindow
                 animWindow:LockLayout(true)
                 animWindow:SetAccent(Settings.UIAccentColor)
                 local pane=animWindow:SetSidePane(300)
-                local stack=Instance.new("UIListLayout",pane)
-                stack.SortOrder=Enum.SortOrder.LayoutOrder; stack.Padding=UDim.new(0,8)
-                local padding=Instance.new("UIPadding",pane)
-                padding.PaddingLeft=UDim.new(0,8); padding.PaddingRight=UDim.new(0,8)
-                padding.PaddingTop=UDim.new(0,8); padding.PaddingBottom=UDim.new(0,8)
                 local panel=Instance.new("Frame")
-                panel.LayoutOrder=1; panel.Size=UDim2.new(1,0,1,-108)
+                panel.Position=UDim2.fromOffset(8,8); panel.Size=UDim2.new(1,-16,1,-170)
                 panel.BackgroundColor3=Settings.Preview_BackgroundBottom; panel.BorderSizePixel=0
                 panel.ClipsDescendants=true; panel.Parent=pane
                 local gradient=Instance.new("UIGradient",panel)
@@ -3090,8 +3103,11 @@ do
                 previewWorld=Instance.new("WorldModel",previewView)
                 previewCamera=Instance.new("Camera",previewView); previewCamera.FieldOfView=35; previewView.CurrentCamera=previewCamera
                 local animationPage=animWindow:Tab("Animations")
-                local previewActions=animationPage:PreviewSection("Preview",pane)
-                previewActions.Frame.LayoutOrder=2
+                local actionsHost=Instance.new("Frame")
+                actionsHost.AnchorPoint=Vector2.new(0,1); actionsHost.Position=UDim2.new(0,8,1,-8)
+                actionsHost.Size=UDim2.new(1,-16,0,146); actionsHost.BackgroundTransparency=1
+                actionsHost.Parent=pane
+                local previewActions=animationPage:PreviewSection("Preview",actionsHost)
                 previewActions:Button("Preview animation",playPreview)
                 previewActions:Button("Stop preview",stopPreview)
                 local controls=animationPage:Section("Playback",{Width="Full"})
@@ -3120,7 +3136,7 @@ do
                 end)
                 table.insert(UIRefreshers,function() if animWindow and not animWindow:IsDestroyed() then key:Set(Settings.AnimationKey or "None",true) end end)
                 addButton(controls,"Play",play); addButton(controls,"Stop",stop)
-                local ids=animWindow:Tab("Animation IDs"):Section("Animation IDs")
+                local ids=animationPage:Section("Animation IDs",{Width="Full"})
                 for _,entry in ipairs({{"Animation1 ID","AnimationRobotId"},{"Animation2 ID","AnimationRightId"},
                     {"Animation3 ID","AnimationLeftId"},{"Animation4 ID","AnimationHandstandId"},
                     {"Animation5 ID","AnimationLaughId"},{"Animation6 ID","AnimationPointId"}}) do
@@ -3128,6 +3144,8 @@ do
                     local input=ids:Input(label,Settings[setting] or "",function(v) Settings[setting]=tostring(v) end)
                     table.insert(UIRefreshers,function() if animWindow and not animWindow:IsDestroyed() then input:Set(Settings[setting] or "",true) end end)
                 end
+                local idsPadding=ids.Frame:FindFirstChildOfClass("UIPadding")
+                if idsPadding then idsPadding.PaddingLeft=UDim.new(0,16); idsPadding.PaddingRight=UDim.new(0,16) end
                 addLabel(ids,"Use published R6 animation IDs.")
                 animWindow:OnUnload(function()
                     closeStudio(); clearPreview(); animWindow=nil; studio.animWindow=nil
