@@ -1,12 +1,12 @@
 -- Startup errors are reported even if construction fails before the window opens.
 local startupWindow,settingsStartupWindow
 local startupOk,startupError=xpcall(function()
---// nine eyes v2.300 | by eye.9
+--// nine eyes v2.301 | by eye.9
 --// NineUI, ESP, Death Counter, FPS and network controls
 
 --// ================= SETTINGS =================
-local SCRIPT_VERSION = "2.300"
-local CONFIG_VERSION = 16
+local SCRIPT_VERSION = "2.301"
+local CONFIG_VERSION = 17
 
 local Settings = {
     -- Box
@@ -22,6 +22,7 @@ local Settings = {
     -- Highlight
     Highlight_Enabled=false, Highlight_FillColor=Color3.fromRGB(255,60,60), Highlight_OutlineColor=Color3.fromRGB(255,60,60),
     Highlight_Transparency=0.5, Highlight_OutlineOpacity=1, Highlight_DepthMode="AlwaysOnTop",
+    Chams_Mode="Solid", Chams_Material="SmoothPlastic", Chams_Opacity=1, PreviewDistance=0, PanicEnabled=false,
     AdaptiveESP_Enabled=false, AdaptiveESP_Distance=250,
     -- Distance
     Distance_Enabled=false, Distance_Color=Color3.fromRGB(255,255,255), Distance_Size=12, Distance_Unit="m",
@@ -71,7 +72,7 @@ local Settings = {
     TabOrder={"Main","Player List","ESP","Misc","Optimization","Customization"},
     DetachedTabGeometry={}, DetachedTabOverlay={}, SectionWidth=100, SectionHeight=100,
     PlayerHighlightUserIds={}, PlayerHighlightColors={}, PlayerNameColors={}, ConfiguredPlayers={}, PlayerTracers={}, PlayerTracerColors={},
-    ToggleKey=Enum.KeyCode.K, Reconnect_Key=nil,
+    ToggleKey=Enum.KeyCode.K, Reconnect_Key="None",
     Camera_ReduceShake=false, Camera_ExperimentalAnchor=false, Camera_ShoulderOffset=1.5,
     WorldPreset="Clean Day", WorldVisualsEnabled=false, WorldHideSkybox=false, WorldBrightness=2, CustomSkyboxAssetId="",
     PlayerHighlightColor=Color3.fromRGB(80,170,255), FriendHighlightColor=Color3.fromRGB(80,220,150), HighlightFriends=false,
@@ -211,7 +212,8 @@ local function ESP(plr)
         sk_la=NewLine(1,Settings.Skeleton_Color), sk_ra=NewLine(1,Settings.Skeleton_Color),
         sk_ll=NewLine(1,Settings.Skeleton_Color), sk_rl=NewLine(1,Settings.Skeleton_Color),
         disttext=NewText(Settings.Distance_Size,Settings.Distance_Color),
-        arrow=NewText(16,Settings.Arrow_Color),
+        arrow=NewLine(1,Settings.Arrow_Color),
+        arrow2=NewLine(1,Settings.Arrow_Color), arrow3=NewLine(1,Settings.Arrow_Color),
     }
     for i=1,5 do
         L["hpSegmentBack"..i]=NewLine(1,Color3.new(0,0,0))
@@ -224,24 +226,77 @@ local function ESP(plr)
     local hl=nil
     ESPRegistry[plr]={Drawings=L,Highlight=nil,Connection=nil}
 
+    local visualChanges={}
+    local visualChar,visualSignature,visualConnection=nil,nil,nil
+    local visualDirty=true
+    local visualKnown=setmetatable({},{__mode="k"})
+    local function restoreVisuals()
+        for i=#visualChanges,1,-1 do
+            local e=visualChanges[i]
+            pcall(function() e[1][e[2]]=e[3] end)
+        end
+        table.clear(visualChanges)
+    end
+    local function changeVisual(obj,key,value)
+        local ok,old=pcall(function() return obj[key] end)
+        if ok and pcall(function() obj[key]=value end) then
+            table.insert(visualChanges,{obj,key,old})
+        end
+    end
+    local function updateChams()
+        local char=plr.Character
+        if char~=visualChar then
+            restoreVisuals()
+            if visualConnection then visualConnection:Disconnect(); visualConnection=nil end
+            visualChar=char; visualDirty=true; table.clear(visualKnown)
+            if char then
+                visualConnection=char.DescendantAdded:Connect(function(obj)
+                    if not visualKnown[obj] and (obj:IsA("BasePart") or obj:IsA("Decal") or obj:IsA("Texture") or obj:IsA("SurfaceAppearance")) then
+                        visualDirty=true
+                    end
+                end)
+            end
+        end
+        local solid=Settings.Highlight_Enabled and Settings.Chams_Mode=="Solid"
+        local signature=solid and table.concat({tostring(Settings.Highlight_FillColor),Settings.Chams_Material,
+            tostring(Settings.Chams_Opacity)},"/") or "off"
+        if signature==visualSignature and not visualDirty then return end
+        restoreVisuals(); visualSignature=signature; visualDirty=false
+        if not solid or not char then return end
+        local material=Enum.Material[Settings.Chams_Material] or Enum.Material.SmoothPlastic
+        local descendants=char:GetDescendants()
+        for _,obj in ipairs(descendants) do visualKnown[obj]=true end
+        for _,obj in ipairs(descendants) do
+            if obj:IsA("BasePart") and obj.Name~="HumanoidRootPart" and obj.Transparency<1 then
+                changeVisual(obj,"Color",Settings.Highlight_FillColor)
+                changeVisual(obj,"Material",material)
+                changeVisual(obj,"LocalTransparencyModifier",1-(1-obj.LocalTransparencyModifier)*math.clamp(Settings.Chams_Opacity,0,1))
+                if obj:IsA("MeshPart") then changeVisual(obj,"TextureID","") end
+            elseif obj:IsA("SpecialMesh") then changeVisual(obj,"TextureId","")
+            elseif obj:IsA("Decal") or obj:IsA("Texture") then changeVisual(obj,"Transparency",1)
+            elseif obj:IsA("SurfaceAppearance") or obj:IsA("Shirt") or obj:IsA("Pants") or obj:IsA("ShirtGraphic") then changeVisual(obj,"Parent",nil) end
+        end
+    end
+    local function cleanupChams()
+        restoreVisuals()
+        if visualConnection then visualConnection:Disconnect(); visualConnection=nil end
+    end
+    ESPRegistry[plr].CleanupChams=cleanupChams
     local function ensureHL()
-        if not Settings.Highlight_Enabled then
+        if not Settings.Highlight_Enabled or Settings.Chams_Mode~="Outline" then
             if hl then hl:Destroy(); hl=nil; ESPRegistry[plr].Highlight=nil end
             return
         end
         local ch=plr.Character
         if ch and (not hl or hl.Adornee~=ch) then
-            if hl then hl:Destroy(); hl=nil end
-            hl=Instance.new("Highlight")
-            hl.Adornee=ch
-            hl.Parent=ch
+            if hl then hl:Destroy() end
+            hl=Instance.new("Highlight"); hl.Adornee=ch; hl.Parent=ch
             ESPRegistry[plr].Highlight=hl
         end
         if hl then
-            hl.FillColor=Settings.Highlight_FillColor
+            hl.FillTransparency=1
             hl.OutlineColor=Settings.Highlight_OutlineColor
-            hl.FillTransparency=1-Settings.Highlight_Transparency
-            hl.OutlineTransparency=1-math.clamp(Settings.Highlight_OutlineOpacity or 1,0,1)
+            hl.OutlineTransparency=1-math.clamp(Settings.Highlight_OutlineOpacity,0,1)
             hl.DepthMode=Settings.Highlight_DepthMode=="Occluded" and Enum.HighlightDepthMode.Occluded or Enum.HighlightDepthMode.AlwaysOnTop
         end
     end
@@ -259,6 +314,7 @@ local function ESP(plr)
             local distance=hrp and (origin-hrp.Position).Magnitude or math.huge
             local detailScale=Settings.AdaptiveESP_Enabled and
                 math.clamp(Settings.AdaptiveESP_Distance/math.max(distance,1),0.7,1) or 1
+            updateChams()
             ensureHL()
             if hl then hl.Enabled=Settings.Highlight_Enabled end
             if ch and hum and hrp and hd and hum.Health>0 then
@@ -445,24 +501,28 @@ local function ESP(plr)
                         L.disttext.Position=Vector2.new(HP.X-DY,boxBot+4)
                         L.disttext.Visible=true
                     else L.disttext.Visible=false end
-                    L.arrow.Visible=false
+                    L.arrow.Visible=false; L.arrow2.Visible=false; L.arrow3.Visible=false
                 else
                     Visibility(false,L)
                     for _,d in ipairs(L.corners) do d.Visible=false end
                     for _,d in ipairs(L.cornerBlack) do d.Visible=false end
                     if Settings.Arrow_Enabled then
-                        local delta=hrp.Position-cam.CFrame.Position
-                        if delta.Magnitude<0.001 then L.arrow.Visible=false; return end
-                        local dir=delta.Unit
-                        local camLook=cam.CFrame.LookVector
-                        local screenCenter=Vector2.new(cam.ViewportSize.X/2,cam.ViewportSize.Y/2)
-                        local right=camLook:Cross(Vector3.new(0,1,0))
-                        local dotR=dir:Dot(right); local dotU=dir:Dot(Vector3.new(0,1,0))
-                        local angle=math.atan2(dotR,-dotU); local R=Settings.Arrow_Radius
-                        local pos=screenCenter+Vector2.new(math.sin(angle)*R,-math.cos(angle)*R)
-                        L.arrow.Text="▲"; L.arrow.Size=math.max(8,math.round(Settings.Arrow_Size*detailScale))
-                        L.arrow.Color=Settings.Arrow_Color; L.arrow.Position=pos; L.arrow.Visible=true
-                    else L.arrow.Visible=false end
+                        local rel=cam.CFrame:PointToObjectSpace(hrp.Position)
+                        local dir=Vector2.new(rel.X,-rel.Y)
+                        if dir.Magnitude<0.001 then dir=Vector2.new(0,1) else dir=dir.Unit end
+                        local center=cam.ViewportSize*0.5
+                        local pos=center+dir*Settings.Arrow_Radius
+                        local size=Settings.Arrow_Size*detailScale
+                        local side=Vector2.new(-dir.Y,dir.X)
+                        local tip=pos+dir*size
+                        local left=pos-dir*size*0.65+side*size*0.65
+                        local right=pos-dir*size*0.65-side*size*0.65
+                        local lines={{L.arrow,tip,left},{L.arrow2,left,right},{L.arrow3,right,tip}}
+                        for _,line in ipairs(lines) do
+                            line[1].From=line[2]; line[1].To=line[3]
+                            line[1].Color=Settings.Arrow_Color; line[1].Thickness=2; line[1].Visible=true
+                        end
+                    end
                 end
             else
                 Visibility(false,L)
@@ -481,6 +541,7 @@ track(Players.PlayerAdded:Connect(function(p) if p~=player then coroutine.wrap(E
 track(Players.PlayerRemoving:Connect(function(p)
     local entry=ESPRegistry[p]
     if not entry then return end
+    if entry.CleanupChams then pcall(entry.CleanupChams) end
     if entry.Connection then untrack(entry.Connection) end
     if entry.Highlight then pcall(function() entry.Highlight:Destroy() end) end
     for _,drawing in pairs(entry.Drawings or {}) do
@@ -1742,6 +1803,16 @@ local updateOverlay=function() end
 local studio={}
 local setSidebarCollapsed=function(_collapsed) end
 local applyTabOrder=function() end
+local captureInterface=function() return nil end
+local pendingInterface=nil
+local function copyConfigValue(value)
+    if type(value)~="table" then return value end
+    local copy={}
+    for k,v in pairs(value) do copy[k]=copyConfigValue(v) end
+    return copy
+end
+local configDefaults=copyConfigValue(Settings)
+local moduleDefaults=copyConfigValue(FPS.State)
 local CFG_DIR="nineeyes"
 local function ensureDir()
     if not isfolder or not makefolder then return false end
@@ -1773,22 +1844,50 @@ local function normalizeConfigName(name)
     return name
 end
 
+local function encodeValue(value,seen)
+    local kind=typeof(value)
+    if kind=="Color3" then return {__c=true,r=value.R,g=value.G,b=value.B} end
+    if kind=="EnumItem" then
+        return {__e=true,name=value.Name,enum=tostring(value.EnumType):match("^Enum%.(.+)$") or "KeyCode"}
+    end
+    if kind=="table" then
+        seen=seen or {}
+        assert(not seen[value],"Circular config table")
+        seen[value]=true
+        local copy={}
+        for k,v in pairs(value) do copy[k]=encodeValue(v,seen) end
+        seen[value]=nil
+        return copy
+    end
+    assert(kind=="string" or kind=="number" or kind=="boolean" or kind=="nil","Unsupported config value "..kind)
+    return value
+end
+local function decodeValue(value)
+    if type(value)~="table" then return value end
+    if value.__c and type(value.r)=="number" and type(value.g)=="number" and type(value.b)=="number" then
+        return Color3.new(math.clamp(value.r,0,1),math.clamp(value.g,0,1),math.clamp(value.b,0,1))
+    end
+    if value.__e then
+        local ok,item=pcall(function() return Enum[value.enum or "KeyCode"][value.name] end)
+        return ok and item or nil
+    end
+    local copy={}
+    for k,v in pairs(value) do copy[k]=decodeValue(v) end
+    return copy
+end
 local function saveConfig(name)
     name=normalizeConfigName(name)
     if not name then return false,"invalid config name" end
     if not writefile then return false,"no writefile" end
     if not ensureDir() then return false,"no folder" end
-    local data={__version=CONFIG_VERSION,__savedAt=os.time(),settings={},modules={FPS=FPS.State,Latency=Lat.State}}
-    for k,v in pairs(Settings) do
-        if typeof(v)=="Color3" then data.settings[k]={__c=true,r=v.R,g=v.G,b=v.B}
-        elseif typeof(v)=="EnumItem" then
-            local enumType=tostring(v.EnumType):match("^Enum%.(.+)$") or "KeyCode"
-            data.settings[k]={__e=true,name=v.Name,enum=enumType}
-        else data.settings[k]=v end
-    end
-    local ok=pcall(function() writefile(CFG_DIR.."/"..name..".json",HttpService:JSONEncode(data)) end)
+    local ok,err=pcall(function()
+        local interface=captureInterface()
+        local data={__version=CONFIG_VERSION,__savedAt=os.time(),settings=encodeValue(Settings),
+            modules=encodeValue({FPS=FPS.State,Latency=Lat.State}),interface=interface}
+        writefile(CFG_DIR.."/"..name..".json",HttpService:JSONEncode(data))
+    end)
     if ok then return true end
-    return false,"write failed"
+    return false,tostring(err)
 end
 
 local function loadConfig(name)
@@ -1814,30 +1913,29 @@ local function loadConfig(name)
     end
     local src=data.settings or data
     if type(src)~="table" then return false,"invalid settings data" end
+    for key,value in pairs(configDefaults) do Settings[key]=copyConfigValue(value) end
     for _,key in ipairs(adaptiveKeys) do
         if type(src[key])=="boolean" then adaptiveOverrides[key]=true end
     end
     for k,v in pairs(src) do
         if type(k)=="string" and k:sub(1,2)~="__" and Settings[k]~=nil then
-            if type(v)=="table" and v.__c then
-                if type(v.r)=="number" and type(v.g)=="number" and type(v.b)=="number" then
-                    Settings[k]=Color3.new(math.clamp(v.r,0,1),math.clamp(v.g,0,1),math.clamp(v.b,0,1))
-                end
-            elseif type(v)=="table" and v.__e then
-                local ok3,item=pcall(function() return Enum[v.enum or "KeyCode"][v.name] end)
-                if ok3 and item then Settings[k]=item end
-            elseif type(v)==type(Settings[k]) then
-                Settings[k]=v
-            end
+            local decoded=decodeValue(v)
+            if typeof(decoded)==typeof(Settings[k]) then Settings[k]=decoded end
         end
     end
+    if src.Chams_Mode==nil and src.Highlight_Enabled==true then Settings.Chams_Mode="Outline" end
+    pendingInterface=data.interface
     Settings.Health_Fixed_Height=math.clamp(Settings.Health_Fixed_Height,10,20)
     Settings.AdaptiveESP_Distance=math.clamp(Settings.AdaptiveESP_Distance,25,1000)
     Settings.Highlight_OutlineOpacity=math.clamp(Settings.Highlight_OutlineOpacity,0,1)
+    if not table.find({"Solid","Original","Outline"},Settings.Chams_Mode) then Settings.Chams_Mode="Solid" end
+    if not table.find({"SmoothPlastic","Plastic","Metal"},Settings.Chams_Material) then Settings.Chams_Material="SmoothPlastic" end
+    Settings.Chams_Opacity=math.clamp(Settings.Chams_Opacity,0,1)
     DC.SetStrongOnly(Settings.DeathCounter_StrongOnly)
     DC.Toggle(Settings.DeathCounter_Enabled)
-    local modules=data.modules or {}
-    local fps=modules.FPS or {}
+    local modules=decodeValue(data.modules or {})
+    local fps=copyConfigValue(moduleDefaults)
+    for key,value in pairs(modules.FPS or {}) do fps[key]=value end
     local fpsApply={
         DistanceLOD=FPS.ToggleDistanceLOD,DistanceEffects=FPS.ToggleDistanceEffects,DistanceAnimations=FPS.ToggleDistanceAnimations,DistanceRocks=FPS.ToggleDistanceRocks,
         HideSun=FPS.ToggleHideSun,LocalLights=FPS.ToggleLocalLights,SurfaceEffects=FPS.ToggleSurfaceEffects,EnvironmentAnimations=FPS.ToggleEnvironmentAnimations,
@@ -2059,9 +2157,230 @@ local uiTranslations={
     ["Unload script"]="Выгрузить скрипт",
 }
 
+do
+    local extra={
+        ["Adaptive ESP"]="Адаптивный ESP",
+        ["Animated borders"]="Анимированные рамки",
+        ["Animation"]="Анимация",
+        ["Apply Skybox ID (six faces)"]="Применить ID неба (шесть сторон)",
+        ["Arrow Color"]="Цвет стрелки",
+        ["Avatar visibility"]="Видимость аватара",
+        ["Bar Width"]="Толщина полоски",
+        ["Chams"]="Чамсы",
+        ["Chams Mode"]="Режим чамсов",
+        ["Enable Chams"]="Включить чамсы",
+        ["Corner Length"]="Длина углов",
+        ["Critical color"]="Критический цвет",
+        ["Density"]="Плотность",
+        ["Depth Mode"]="Режим глубины",
+        ["Disable Billboard UI"]="Скрыть надписи над объектами",
+        ["Disable Decorative Environment Animations"]="Отключить анимации окружения",
+        ["Disable Decorative Surface Effects"]="Отключить декоративные эффекты поверхностей",
+        ["Disable Fog"]="Отключить туман",
+        ["Disable Local Lights"]="Отключить локальные источники света",
+        ["Disable Materials"]="Отключить материалы",
+        ["Distance Effects"]="Эффекты вдали",
+        ["Distance LOD"]="Детализация по дистанции",
+        ["Distance filter: inactive"]="Фильтр дистанции выключен",
+        ["Distance limit"]="Порог дистанции",
+        ["Dynamic colors"]="Динамические цвета",
+        ["ESP"]="ESP",
+        ["Effects Distance"]="Дистанция эффектов",
+        ["Enable Box"]="Включить рамку",
+        ["Enable Detection"]="Включить обнаружение",
+        ["Enable Health"]="Включить здоровье",
+        ["FPS advisor: collecting samples"]="Советник FPS собирает данные",
+        ["FPS critical"]="Критический FPS",
+        ["FPS graph: collecting samples..."]="График FPS собирает данные…",
+        ["FPS limit: Unlimited"]="Лимит FPS без ограничений",
+        ["FPS warning"]="Предупреждение FPS",
+        ["FPS: -- | Ping: -- ms"]="FPS: -- | Пинг: -- мс",
+        ["Fill Color"]="Цвет заливки",
+        ["Fill Opacity"]="Непрозрачность заливки",
+        ["Follow Mouse"]="За курсором",
+        ["Full Performance"]="Полная производительность",
+        ["Game: The Strongest Battlegrounds"]="Игра: The Strongest Battlegrounds",
+        ["Health Bar"]="Полоска здоровья",
+        ["Health Format"]="Формат здоровья",
+        ["Health Text"]="Текст здоровья",
+        ["Hide Clouds"]="Скрыть облака",
+        ["Hide Distant Rock Visuals"]="Скрыть далёкие камни",
+        ["Hide Rain"]="Скрыть дождь",
+        ["Hide Sun"]="Скрыть солнце",
+        ["Hide arm"]="Скрыть руку",
+        ["Hide head and head accessories"]="Скрыть голову и аксессуары",
+        ["Hide leg"]="Скрыть ногу",
+        ["Job ID: "]="ID сервера: ",
+        ["LOD Distance"]="Дистанция детализации",
+        ["Live client performance and session diagnostics"]="Производительность клиента и диагностика сессии",
+        ["Loop Mode"]="Повтор анимации",
+        ["Menu key is K."]="Клавиша меню — K.",
+        ["Menu toggle key. Click the keybind control and press a new key."]="Клавиша меню меняется в настройках горячих клавиш.",
+        ["Mesh Cache"]="Кэш мешей",
+        ["Move the slider to the far right for Unlimited. Any lower position applies that FPS cap."]="Крайнее правое положение снимает лимит FPS.",
+        ["Name Source"]="Источник имени",
+        ["Named rocks and debris only. Local visuals only; collisions remain."]="Только камни и обломки. Коллизии сохраняются.",
+        ["Other"]="Другое",
+        ["Outline Color"]="Цвет контура",
+        ["Outline Opacity"]="Непрозрачность контура",
+        ["Pause Distant Player Animations"]="Приостановить анимации вдали",
+        ["Pauses distant player poses locally. May hide animation cues; off by default."]="Локально приостанавливает дальние анимации. По умолчанию выключено.",
+        ["Ping critical"]="Критический пинг",
+        ["Ping warning"]="Предупреждение о пинге",
+        ["Place ID: "]="ID места: ",
+        ["Place: "]="Место: ",
+        ["Play"]="Воспроизвести",
+        ["Play over other animations"]="Поверх других анимаций",
+        ["Playback Speed"]="Скорость воспроизведения",
+        ["Players: "]="Игроки: ",
+        ["Preview distance"]="Дистанция предпросмотра",
+        ["Preview notification"]="Предпросмотр уведомления",
+        ["Preview type"]="Тип предпросмотра",
+        ["Remove Clothes"]="Убрать одежду",
+        ["Remove Decals"]="Убрать декали",
+        ["Remove Sounds"]="Убрать звуки",
+        ["Resize the window with the bottom-right handle. Each page uses one stable column with collapsible sections."]="Размер окна меняется за правый нижний угол.",
+        ["Responsive scaling"]="Адаптивный масштаб",
+        ["Save Module Profile: Current"]="Сохранить текущий профиль модулей",
+        ["Scale adjusts the complete NineUI window and its contents."]="Масштаб меняет размер окна NineUI и содержимого.",
+        ["Segmented HP"]="Сегменты здоровья",
+        ["Server region: "]="Регион сервера: ",
+        ["Session: --"]="Сессия: --",
+        ["Show safe zones in Studio"]="Показать безопасные зоны",
+        ["Stats position"]="Положение статистики",
+        ["Stop"]="Остановить",
+        ["Stop with F"]="Остановить по F",
+        ["Studio moves the stats as one group. HP text and bar remain separate. Save layouts using Configs."]="В Studio статистика перемещается группой. Раскладка сохраняется в конфигах.",
+        ["Theme transitions"]="Переходы темы",
+        ["Use published R6 animation IDs."]="Использовать опубликованные ID анимаций R6.",
+        ["Use theme notification colors"]="Цвета уведомлений из темы",
+        ["User ID: "]="ID пользователя: ",
+        ["Warning color"]="Цвет предупреждения",
+        ["Model Color"]="Цвет модели",
+        ["Model Opacity"]="Непрозрачность модели",
+        ["Material"]="Материал",
+        ["Solid"]="Однотонный",
+        ["Original"]="Оригинал",
+        ["Outline"]="Контур",
+        ["SmoothPlastic"]="Гладкий пластик",
+        ["Plastic"]="Пластик",
+        ["Metal"]="Металл",
+        ["AlwaysOnTop"]="Всегда поверх",
+        ["Occluded"]="За препятствиями",
+        ["DisplayName"]="Отображаемое имя",
+        ["Username"]="Имя пользователя",
+        ["Both"]="Оба",
+        ["Name"]="Имя",
+        ["Name [HP]"]="Имя [HP]",
+        ["Name [Dist]"]="Имя [дистанция]",
+        ["Name [HP] [Dist]"]="Имя [HP] [дистанция]",
+        ["Corners"]="Углы",
+        ["Full"]="Полная",
+        ["Horizontal"]="Горизонтально",
+        ["Vertical"]="Вертикально",
+        ["Middle"]="Центр",
+        ["Auto"]="Авто",
+        ["Loop"]="Повтор",
+        ["Once"]="Один раз",
+        ["Low Graphics"]="Низкая графика",
+        ["Ultra Low"]="Минимальная графика",
+        ["Custom"]="Вручную",
+        ["Normal"]="Обычная",
+        ["Relaxed"]="Свободная",
+        ["Bottom Left"]="Снизу слева",
+        ["Bottom Right"]="Снизу справа",
+        ["Top Left"]="Сверху слева",
+        ["Top Right"]="Сверху справа",
+        ["HP: percent"]="HP: проценты",
+        ["HP: current / max"]="HP: текущее / максимум",
+        ["percent only"]="Только проценты",
+        ["Clean Day"]="Ясный день",
+        ["Warm Sunset"]="Тёплый закат",
+        ["Night"]="Ночь",
+        ["Crimson"]="Багровая",
+        ["Emerald"]="Изумрудная",
+        ["Violet"]="Фиолетовая",
+        ["Arctic"]="Арктическая",
+        ["Rose"]="Розовая",
+        ["Sunset"]="Закатная",
+        ["Light"]="Светлая",
+        ["Info"]="Информация",
+        ["Success"]="Успех",
+        ["Warning"]="Предупреждение",
+        ["Error"]="Ошибка",
+        ["Configured players"]="Настроенные игроки",
+        ["Select players and configure their appearance."]="Выбери игроков и настрой их оформление.",
+        ["No configured players"]="Нет сохранённых игроков",
+        ["Defaults"]="По умолчанию",
+        ["Player highlight"]="Подсветка игрока",
+        ["Friend highlight"]="Подсветка друга",
+        ["Restore defaults"]="Восстановить настройки",
+        ["Reset all"]="Сбросить всё",
+        ["Select a player to edit settings."]="Выбери игрока для настройки.",
+        ["Highlight color"]="Цвет подсветки",
+        ["Nickname color"]="Цвет ника",
+        ["Tracer color"]="Цвет трассера",
+        ["Player note"]="Заметка об игроке",
+        ["Write a note..."]="Напиши заметку…",
+        ["Reset selected"]="Сбросить выбранное",
+        ["Remove player"]="Удалить игрока",
+        ["Remove player?"]="Удалить игрока?",
+        ["Remove this player's settings?"]="Удалить настройки этого игрока?",
+        ["Reset all players?"]="Сбросить всех игроков?",
+        ["Remove all configured player overrides?"]="Удалить настройки всех игроков?",
+        ["Restore defaults?"]="Восстановить настройки?",
+        ["Restore default colors and friend highlighting?"]="Восстановить цвета и подсветку друзей?",
+        ["Team: "]="Команда: ",
+        ["Friend"]="Друг",
+        ["Online"]="В сети",
+        ["Offline"]="Не в сети",
+        ["On"]="Вкл",
+        ["Off"]="Выкл",
+        ["None"]="Нет",
+        ["m"]="м",
+        ["ft"]="фут",
+        ["HP/MAX"]="HP/макс",
+        ["PERCENT"]="Проценты",
+    }
+    for key,value in pairs(extra) do uiTranslations[key]=value end
+end
+
+uiTranslations.Detection="Обнаружение"
+uiTranslations.Occluded="Скрывать за объектами"
+uiTranslations.Animation1="Анимация 1"
+uiTranslations.Animation2="Анимация 2"
+uiTranslations.Animation3="Анимация 3"
+uiTranslations.Animation4="Анимация 4"
+uiTranslations.Animation5="Анимация 5"
+uiTranslations.Animation6="Анимация 6"
+uiTranslations["Info color"]="Цвет информации"
+uiTranslations["Success color"]="Цвет успеха"
+uiTranslations["Warning color"]="Цвет предупреждения"
+uiTranslations["Error color"]="Цвет ошибки"
+uiTranslations["Uses the v2.230 experimental camera-anchor method, but keeps the original CameraSubject untouched to preserve standard ShiftLock character rotation. Shoulder Offset moves the framing right while the mouse cursor remains centered."]="Стабилизация сохраняет стандартную цель камеры. Смещение плеча сдвигает кадр вправо, сохраняя курсор по центру."
+
+uiTranslations["Write a note..."]="Напиши заметку…"
+uiTranslations["Search players"]="Поиск игроков"
+uiTranslations.Add="Добавить"
+uiTranslations.About="О скрипте"
+uiTranslations.Confirm="Подтвердить"
+uiTranslations.Unload="Выгрузить"
+uiTranslations["Unload nine eyes?"]="Выгрузить NineEyes?"
+uiTranslations["The menu and active modules will be unloaded. Run the script again to reopen it."]="Меню и активные модули будут выгружены. Запусти скрипт снова, чтобы открыть меню."
+uiTranslations.Button="Кнопка"
+uiTranslations.Toggle="Переключатель"
+uiTranslations.Dropdown="Список"
+uiTranslations["Text input"]="Ввод текста"
+uiTranslations["Color picker"]="Выбор цвета"
+uiTranslations["Example section"]="Пример раздела"
+uiTranslations["Text label"]="Текстовая метка"
+uiTranslations["Menu centered."]="Меню по центру."
+uiTranslations["Interface scale reset."]="Масштаб интерфейса сброшен."
+uiTranslations["Window layout reset."]="Раскладка окна сброшена."
+
 -- NineUI is loaded separately from the repository. Pin the rollback commit
 -- so a cached main URL cannot serve an incompatible API.
-local uiUrl="https://raw.githubusercontent.com/eye-9/nineUI/9d4be296d09e8e31598bda6a7667d5ef47c7d1f1/NineUI.lua"
+local uiUrl="https://raw.githubusercontent.com/eye-9/nineUI/9e754e491184cdf9e6725b5461418b7a3cc5bdc3/NineUI.lua"
 local uiChunk,uiError=loadstring(game:HttpGet(uiUrl))
 assert(uiChunk,uiError)
 local NineUI=uiChunk()
@@ -2093,7 +2412,9 @@ local function createPopupGui(name)
 end
 local function closeReleases() end
 local function notify(message,kind)
-    Window:Notify(tostring(message),3,kind or "Info")
+    local text=tostring(message)
+    if Settings.UILanguage=="ru" then text=uiTranslations[text] or text end
+    Window:Notify(text,3,kind or "Info")
 end
 local function page(name,_icon) return Window:Tab(name) end
 local sectionRegistry={}
@@ -2175,12 +2496,15 @@ local labelPrefixes={
     ["Game:"]="Игра:",["Place:"]="Место:",["Place ID:"]="ID места:",["Job ID:"]="ID сервера:",
     ["Players:"]="Игроки:",["User ID:"]="ID пользователя:",["Account age:"]="Возраст аккаунта:",
     ["Session:"]="Сессия:",["Uptime:"]="Время работы:",["FPS graph:"]="График FPS:",
-    ["Ping:"]="Пинг:",["Avg FPS:"]="Средний FPS:"
+    ["Ping:"]="Пинг:",["Avg FPS:"]="Средний FPS:",["FPS limit:"]="Лимит FPS:",
+    ["Suggested cap:"]="Рекомендуемый лимит:",["Team: "]="Команда: ",["LOD:"]="Детализация:",
+    ["Effects:"]="Эффекты:",["Rocks:"]="Камни:",["Unlocated:"]="Без позиции:",["Errors:"]="Ошибки:"
 }
 local function localizeLabel(value)
     local text=tostring(value)
     if Settings.UILanguage~="ru" then return text end
     if uiTranslations[text] then return uiTranslations[text] end
+    text=text:gsub("Unlimited","Без ограничений")
     for source,target in pairs(labelPrefixes) do
         local escaped=source:gsub("([^%w])","%%%1")
         text=text:gsub(escaped,function() return target end)
@@ -2210,7 +2534,6 @@ end
 local mainPage=page("Main")
 local playerListPage=page("Player List","users")
 local espPage=page("ESP")
-local detectionPage=page("Detection")
 local dcPage=page("Misc")
 local fpsPage=page("Optimization")
 local customPage=page("Customization")
@@ -2323,7 +2646,7 @@ do
     end)
     sampleButton.Activated:Connect(function()
         sampleButton.Text="Clicked"
-        task.delay(.5,function() if sampleButton.Parent then sampleButton.Text="Button" end end)
+        task.delay(.5,function() if sampleButton.Parent then sampleButton.Text=localizeLabel("Button") end end)
     end)
     sampleInput.ClearTextOnFocus=false
     sampleInput.PlaceholderText="Text input"; sampleInput.Text=""
@@ -2383,7 +2706,19 @@ screenMenu.AnchorPoint=Vector2.zero
 previewCorner(screenMenu,5)
 local screenMenuStroke=Instance.new("UIStroke",screenMenu)
 local screenCaption=previewText(previewScroll,"",UDim2.new(1,-24,0,24),UDim2.fromOffset(12,630),12)
+local lastPreviewLanguage=nil
 local function updatePreview()
+    if lastPreviewLanguage~=Settings.UILanguage then
+    lastPreviewLanguage=Settings.UILanguage
+    sampleTab.Text=localizeLabel("Main")
+    sampleCardTitle.Text=localizeLabel("Example section")
+    sampleButton.Text=localizeLabel("Button")
+    sampleToggle.Text=localizeLabel("Toggle")
+    sampleDropdown.Text=localizeLabel("Dropdown").."  ▾"
+    sampleInput.Text=localizeLabel("Text input")
+    sampleColor.Text=localizeLabel("Color picker")
+    sampleLabel.Text=localizeLabel("Text label")
+    end
     if settingsWindow.RefreshNoticePreview then settingsWindow.RefreshNoticePreview() end
     local a=Window:GetAppearance()
     local colors=a.Colors
@@ -2516,6 +2851,7 @@ releasesButton.Parent=Window.Window
 local aboutButtonText=Instance.new("TextLabel")
 aboutButtonText.BackgroundTransparency=1; aboutButtonText.Size=UDim2.fromScale(1,1)
 aboutButtonText.Text="About"; aboutButtonText.Font=Enum.Font.GothamBold; aboutButtonText.TextSize=15
+table.insert(UIRefreshers,function() aboutButtonText.Text=localizeLabel("About") end)
 aboutButtonText.Parent=releasesButton
 Window:StyleNeonText(aboutButtonText,true)
 Instance.new("UICorner",releasesButton).CornerRadius=UDim.new(0,8)
@@ -2614,16 +2950,17 @@ addToggle(otherESPSec,"Skeleton",function() return Settings.Skeleton_Enabled end
 addColor(otherESPSec,"Skeleton Color",function() return Settings.Skeleton_Color end,function(v) Settings.Skeleton_Color=v; if studio.updatePreview then studio.updatePreview() end end)
 local chamsSec=section(espPage,"Chams","Right")
 addToggle(chamsSec,"Enable Chams",function() return Settings.Highlight_Enabled end,function(v) Settings.Highlight_Enabled=v; if studio.updatePreview then studio.updatePreview() end end)
-addColor(chamsSec,"Fill Color",function() return Settings.Highlight_FillColor end,function(v) Settings.Highlight_FillColor=v; if studio.updatePreview then studio.updatePreview() end end)
+addDropdown(chamsSec,"Chams Mode",{"Solid","Original","Outline"},function() return Settings.Chams_Mode end,function(v) Settings.Chams_Mode=v; if studio.updatePreview then studio.updatePreview() end end)
+addDropdown(chamsSec,"Material",{"SmoothPlastic","Plastic","Metal"},function() return Settings.Chams_Material end,function(v) Settings.Chams_Material=v; if studio.updatePreview then studio.updatePreview() end end)
+addColor(chamsSec,"Model Color",function() return Settings.Highlight_FillColor end,function(v) Settings.Highlight_FillColor=v; if studio.updatePreview then studio.updatePreview() end end)
+addSlider(chamsSec,"Model Opacity",0,1,0.05,function() return Settings.Chams_Opacity end,function(v) Settings.Chams_Opacity=v; if studio.updatePreview then studio.updatePreview() end end)
 addColor(chamsSec,"Outline Color",function() return Settings.Highlight_OutlineColor end,function(v) Settings.Highlight_OutlineColor=v; if studio.updatePreview then studio.updatePreview() end end)
-addSlider(chamsSec,"Fill Opacity",0,1,0.05,function() return Settings.Highlight_Transparency end,function(v) Settings.Highlight_Transparency=v; if studio.updatePreview then studio.updatePreview() end end)
 addSlider(chamsSec,"Outline Opacity",0,1,0.05,function() return Settings.Highlight_OutlineOpacity end,function(v) Settings.Highlight_OutlineOpacity=v; if studio.updatePreview then studio.updatePreview() end end)
 addDropdown(chamsSec,"Depth Mode",{"AlwaysOnTop","Occluded"},function() return Settings.Highlight_DepthMode end,function(v) Settings.Highlight_DepthMode=v end)
 addToggle(otherESPSec,"Offscreen Arrow",function() return Settings.Arrow_Enabled end,function(v) Settings.Arrow_Enabled=v; if studio.updatePreview then studio.updatePreview() end end)
 addColor(otherESPSec,"Arrow Color",function() return Settings.Arrow_Color end,function(v) Settings.Arrow_Color=v; if studio.updatePreview then studio.updatePreview() end end)
 
 -- Preview only the local avatar; no other players are sampled.
-local previewDistance=100
 espPage:SetPreview(function(host)
     local scroll=Instance.new("ScrollingFrame")
     scroll.Size=UDim2.fromScale(1,1); scroll.BackgroundTransparency=1
@@ -2648,8 +2985,8 @@ espPage:SetPreview(function(host)
     addSlider(general,"Distance limit",25,1000,25,function() return Settings.AdaptiveESP_Distance end,function(v)
         Settings.AdaptiveESP_Distance=v; refreshPreview()
     end)
-    addSlider(general,"Preview distance",0,1000,25,function() return previewDistance end,function(v)
-        previewDistance=v; refreshPreview()
+    addSlider(general,"Preview distance",0,1000,25,function() return Settings.PreviewDistance end,function(v)
+        Settings.PreviewDistance=v; refreshPreview()
     end)
     preview:SetCharacter(player.Character)
     track(player.CharacterAdded:Connect(function(character) preview:SetCharacter(character) end))
@@ -2657,9 +2994,9 @@ espPage:SetPreview(function(host)
         track(player.CharacterAppearanceLoaded:Connect(function(character) preview:SetCharacter(character) end))
     end
     studio.updatePreview=function()
-        local detailScale=Settings.AdaptiveESP_Enabled and math.clamp(Settings.AdaptiveESP_Distance/math.max(previewDistance,1),0.7,1) or 1
+        local detailScale=Settings.AdaptiveESP_Enabled and math.clamp(Settings.AdaptiveESP_Distance/math.max(Settings.PreviewDistance,1),0.7,1) or 1
         preview:SetOptions({
-            PreviewScale=1+previewDistance/200,
+            PreviewScale=1+Settings.PreviewDistance/200,PreviewTitle=Settings.UILanguage=="ru" and "Предпросмотр аватара" or "Avatar preview",
             Outline=Settings.Box_Enabled,OutlineColor=Settings.Box_Color,
             BoxStyle=Settings.Box_Style,BoxSize=Settings.Box_Size_Mult,CornerLength=Settings.Box_CornerLength,
             Thickness=Settings.Box_Thickness*detailScale,Transparency=1-Settings.Box_Transparency,
@@ -2673,7 +3010,9 @@ espPage:SetPreview(function(host)
             HealthLength=Settings.Health_Fixed_Height,HealthOrientation=Settings.Health_Orientation,
             HealthX=Settings.Health_OffsetX,HealthY=Settings.Health_OffsetY,
             HealthText=Settings.Health_ShowText,HealthFormat=Settings.Health_Text_Format,
-            Highlight=Settings.Highlight_Enabled,HighlightFill=Settings.Highlight_FillColor,
+            ChamsEnabled=Settings.Highlight_Enabled,ChamsMode=Settings.Chams_Mode,ChamsColor=Settings.Highlight_FillColor,
+            ChamsMaterial=Settings.Chams_Material,ChamsOpacity=Settings.Chams_Opacity,
+            Highlight=Settings.Highlight_Enabled and Settings.Chams_Mode=="Outline",HighlightFill=Settings.Highlight_FillColor,
             HighlightOutline=Settings.Highlight_OutlineColor,HighlightOpacity=Settings.Highlight_Transparency,
             HighlightOutlineOpacity=Settings.Highlight_OutlineOpacity,
             Skeleton=Settings.Skeleton_Enabled,SkeletonColor=Settings.Skeleton_Color,
@@ -2686,7 +3025,7 @@ espPage:SetPreview(function(host)
 end,240,{FullHeight=true})
 table.insert(UIRefreshers,function() if studio.updatePreview then studio.updatePreview() end end)
 -- Death Counter panel.
-local dcSec=section(detectionPage,"Detection","Left")
+local dcSec=section(dcPage,"Detection","Left")
 addToggle(dcSec,"Enable Detection",function() return Settings.DeathCounter_Enabled end,function(v) DC.Toggle(v) end)
 addToggle(dcSec,"Strong Skills Only",function() return Settings.DeathCounter_StrongOnly end,function(v) DC.SetStrongOnly(v) end)
 addColor(dcSec,"Indicator Color",function() return Settings.DeathCounter_Color end,function(v) Settings.DeathCounter_Color=v; dcUpdateSettings() end)
@@ -3368,17 +3707,17 @@ local function openPlayerDropdown()
     panel.AnchorPoint=Vector2.new(.5,.5)
     Instance.new("UIStroke",panel).Color=colors[3]:Lerp(colors[4],.25)
     local title=playerUiBlock("TextLabel",panel,UDim2.new(1,-60,0,30),UDim2.fromOffset(14,8),colors[2])
-    title.BackgroundTransparency=1; title.Text="Select Player"; title.TextXAlignment=Enum.TextXAlignment.Left
+    title.BackgroundTransparency=1; title.Text=localizeLabel("Select Player"); title.TextXAlignment=Enum.TextXAlignment.Left
     title.Font=Enum.Font.GothamBold; title.TextSize=16
     local close=playerUiBlock("TextButton",panel,UDim2.fromOffset(30,28),UDim2.new(1,-40,0,9),colors[3])
     close.Text="×"; close.TextSize=20; close.Activated:Connect(closePlayerPicker)
     local search=playerUiBlock("TextBox",panel,UDim2.new(1,-28,0,32),UDim2.fromOffset(14,46),colors[3])
-    search.PlaceholderText="Search players"; search.ClearTextOnFocus=false
+    search.PlaceholderText=localizeLabel("Search players"); search.ClearTextOnFocus=false
     local list=playerUiBlock("ScrollingFrame",panel,UDim2.new(1,-28,1,-130),UDim2.fromOffset(14,86),colors[2])
     list.BackgroundTransparency=1; list.ScrollBarThickness=4
     list.CanvasSize=UDim2.new(); list.AutomaticCanvasSize=Enum.AutomaticSize.Y
     local add=playerUiBlock("TextButton",panel,UDim2.new(1,-28,0,32),UDim2.new(0,14,1,-40),colors[3])
-    add.Text="Add"; add.AutoButtonColor=false
+    add.Text=localizeLabel("Add"); add.AutoButtonColor=false
     local chosen
     local rebuild
     local rows={}
@@ -3463,13 +3802,13 @@ local function removePlayer(id)
     if selectedPlayerId==id then selectedPlayerId=nil end
 end
 local function confirmAction(title,message,action)
-    Window:Confirm(title,message,function() action(); if render then render() end end,"Confirm")
+    Window:Confirm(localizeLabel(title),localizeLabel(message),function() action(); if render then render() end end,localizeLabel("Confirm"))
 end
 local function makeLabel(parent,text,x,y,w,h,bold,size)
     local colors=Window:ThemeSnapshot()
     local o=playerUiBlock("TextLabel",parent,UDim2.fromOffset(w,h),UDim2.fromOffset(x,y),colors[2])
     o.BackgroundTransparency=1
-    o.Text=text; o.TextXAlignment=Enum.TextXAlignment.Left
+    o.Text=localizeLabel(text); o.TextXAlignment=Enum.TextXAlignment.Left
     o.TextTruncate=Enum.TextTruncate.AtEnd
     o.Font=bold and Enum.Font.GothamBold or Enum.Font.GothamMedium
     o.TextSize=size or 13
@@ -3485,7 +3824,7 @@ end
 local function button(parent,text,x,y,w,h,fn)
     local colors=Window:ThemeSnapshot()
     local o=playerUiBlock("TextButton",parent,UDim2.fromOffset(w,h),UDim2.fromOffset(x,y),colors[3])
-    o.Text=text; o.AutoButtonColor=true
+    o.Text=localizeLabel(text); o.AutoButtonColor=true
     o.Activated:Connect(fn)
     return o
 end
@@ -3600,7 +3939,7 @@ render=function()
         local function status(text,x,on)
             local tone=on and Color3.fromRGB(87,203,144) or Color3.fromRGB(216,112,119)
             local tag=playerUiBlock("TextLabel",row,UDim2.fromOffset(74,22),UDim2.fromOffset(x,colorY),colors[3]:Lerp(tone,.15))
-            tag.Text=text..(on and ": On" or ": Off"); tag.TextColor3=tone; tag.TextSize=10
+            tag.Text=localizeLabel(text)..": "..localizeLabel(on and "On" or "Off"); tag.TextColor3=tone; tag.TextSize=10
             Instance.new("UICorner",tag).CornerRadius=UDim.new(0,4)
         end
         local manual=Settings.PlayerHighlightUserIds[id]
@@ -3657,7 +3996,7 @@ render=function()
     makeLabel(right,entry.DisplayName or entry.Name,82,42,rightW-94,24,true,16)
     makeLabel(right,"@"..entry.Name,82,66,rightW-94,20)
     makeLabel(right,"ID: "..id,82,86,rightW-94,18,false,11)
-    makeLabel(right,"Team: "..(p and p.Team and p.Team.Name or "None").."  •  "..(p and (isFriendPlayer(p) and "Friend" or "Online") or "Offline"),12,108,rightW-24,24,false,12)
+    makeLabel(right,localizeLabel("Team: ")..(p and p.Team and p.Team.Name or localizeLabel("None")).."  •  "..localizeLabel(p and (isFriendPlayer(p) and "Friend" or "Online") or "Offline"),12,108,rightW-24,24,false,12)
     local hc,nc,tc=getColors(id,p)
     local function changeColor(map,v,highlight)
         savePlayerColor(map,id,v)
@@ -3679,7 +4018,7 @@ render=function()
     local note=playerUiBlock("TextBox",right,UDim2.fromOffset(rightW-24,48),UDim2.fromOffset(12,330),colors[3])
     note.ClearTextOnFocus=false; note.MultiLine=true; note.TextWrapped=true
     note.TextColor3=colors[4]; note.TextSize=12; note.Text=tostring(entry.Note or "")
-    note.PlaceholderText="Write a note..."
+    note.PlaceholderText=localizeLabel("Write a note...")
     note:GetPropertyChangedSignal("Text"):Connect(function()
         if Settings.ConfiguredPlayers[id]==entry then entry.Note=note.Text:sub(1,300) end
     end)
@@ -3736,6 +4075,7 @@ if not panelOk then
 end
 
 applySavedPlayerHighlights=function()
+    for p in pairs(friendHighlights) do setPlayerHighlight(p,false) end
     for _,p in ipairs(Players:GetPlayers()) do
         if p~=player and Settings.PlayerHighlightUserIds and Settings.PlayerHighlightUserIds[tostring(p.UserId)] then
             setPlayerHighlight(p,true)
@@ -3787,7 +4127,7 @@ local themes={
 local function applyTheme(name)
     local theme=themes[name]
     if not theme then name="Monochrome"; theme=themes.Monochrome end
-    if name=="Monochrome" or not Settings.UIAccentColor then
+    if typeof(Settings.UIAccentColor)~="Color3" then
         Settings.UIAccentColor=theme.Accent
     end
     pcall(function()
@@ -3956,7 +4296,23 @@ addButton(geometrySec,"Reset Window Layout",function()
 end)
 addLabel(geometrySec,"Resize the window with the bottom-right handle. Each page uses one stable column with collapsible sections.")
 
+captureInterface=function()
+    Settings.ToggleKey=Window:GetHotkey()
+    return {main=Window:Export({LayoutOnly=true}),settings=settingsWindow:Export({LayoutOnly=true})}
+end
 local function refreshAfterConfigLoad()
+    if type(pendingInterface)=="table" then
+        if type(pendingInterface.main)=="string" then
+            local ok,err=pcall(function() Window:Import(pendingInterface.main,true) end)
+            if not ok then warn("NineEyes interface import: "..tostring(err)) end
+        end
+        if type(pendingInterface.settings)=="string" then
+            local ok,err=pcall(function() settingsWindow:Import(pendingInterface.settings,true) end)
+            if not ok then warn("NineEyes settings interface import: "..tostring(err)) end
+        end
+    end
+    pendingInterface=nil
+    pcall(function() Window:SetHotkey(Settings.ToggleKey) end)
     pcall(function() applyTheme(themes[Settings.Theme] and Settings.Theme or "Monochrome") end)
     pcall(function()
         setCameraStabilization(Settings.Camera_ReduceShake==true or Settings.Camera_ExperimentalAnchor==true)
@@ -4046,9 +4402,8 @@ track(RunService.RenderStepped:Connect(function(dt)
     end
 end))
 local panicSec=section(advancedPage,"Safety / Modules","Right")
-local panicEnabled=false
-addToggle(panicSec,"Panic Mode (disable visual modules)",function() return panicEnabled end,function(v)
-    panicEnabled=v
+addToggle(panicSec,"Panic Mode (disable visual modules)",function() return Settings.PanicEnabled end,function(v)
+    Settings.PanicEnabled=v
     if v then
         Settings.Box_Enabled=false; Settings.Tracer_Enabled=false; Settings.Health_Enabled=false; Settings.Skeleton_Enabled=false
         Settings.Highlight_Enabled=false; Settings.Distance_Enabled=false; Settings.Name_Enabled=false; Settings.Arrow_Enabled=false
@@ -4065,7 +4420,9 @@ local menuSec=section(settingsPage,"Menu Settings","Left")
 
 addLabel(menuSec,"Menu toggle key. Click the keybind control and press a new key.")
 addLabel(menuSec,"Menu key is K.")
-addButton(menuSec,"Restore Default Theme",function() applyTheme("Monochrome") end)
+addButton(menuSec,"Restore Default Theme",function()
+    Settings.UIAccentColor=themes.Monochrome.Accent; applyTheme("Monochrome")
+end)
 addButton(menuSec,"Center Menu",function()
     Window:Center()
     notify("Menu centered.")
@@ -4097,6 +4454,7 @@ local function unloadScript()
         if uiNode:IsA("ScreenGui") then uiRootScreen=uiNode; break end
         uiNode=uiNode.Parent
     end
+    for _,entry in pairs(ESPRegistry) do if entry.CleanupChams then pcall(entry.CleanupChams) end end
     Unloaded=true
     if studio.avatarCleanup then pcall(studio.avatarCleanup) end
     if studio.overlay then pcall(function() studio.overlay:Destroy() end); studio.overlay=nil end
@@ -4175,10 +4533,11 @@ Instance.new("UICorner",unloadButton).CornerRadius=UDim.new(0,6)
 local unloadText=Instance.new("TextLabel")
 unloadText.BackgroundTransparency=1; unloadText.Size=UDim2.fromScale(1,1)
 unloadText.Text="Unload script"; unloadText.TextSize=14; unloadText.Font=Enum.Font.GothamBold
+table.insert(UIRefreshers,function() unloadText.Text=localizeLabel("Unload script") end)
 unloadText.Parent=unloadButton
 settingsWindow:StyleNeonText(unloadText)
 unloadButton.Activated:Connect(function()
-    settingsWindow:Confirm("Unload nine eyes?", "The menu and active modules will be unloaded. Run the script again to reopen it.", unloadScript, "Unload")
+    settingsWindow:Confirm(localizeLabel("Unload nine eyes?"),localizeLabel("The menu and active modules will be unloaded. Run the script again to reopen it."),unloadScript,localizeLabel("Unload"))
 end)
 Window:OnUnload(function()
     if not settingsWindow:IsDestroyed() then settingsWindow:Destroy() end
