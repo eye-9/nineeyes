@@ -1,11 +1,11 @@
 -- Startup errors are reported even if construction fails before the window opens.
 local startupWindow,settingsStartupWindow
 local startupOk,startupError=xpcall(function()
---// nine eyes v2.309 | by eye.9
+--// nine eyes v2.310 | by eye.9
 --// NineUI, ESP, Death Counter, FPS and network controls
 
 --// ================= SETTINGS =================
-local SCRIPT_VERSION = "2.309"
+local SCRIPT_VERSION = "2.310"
 local CONFIG_VERSION = 16
 
 local Settings = {
@@ -2290,12 +2290,12 @@ local uiTranslations={
 
 -- NineUI is loaded separately from the repository. Pin the rollback commit
 -- so a cached main URL cannot serve an incompatible API.
-local uiUrl="https://raw.githubusercontent.com/eye-9/nineUI/ac564d7d1d8153f53f8dec787291495bf19d16fd/NineUI.lua"
+local uiUrl="https://raw.githubusercontent.com/eye-9/nineUI/a9821dba3bdedc04814df6343c2c35d6f4d6c9b5/NineUI.lua"
 local uiChunk,uiError=loadstring(game:HttpGet(uiUrl))
 assert(uiChunk,uiError)
 local NineUI=uiChunk()
 assert(type(NineUI)=="table" and type(NineUI.CreateWindow)=="function","Invalid NineUI module")
-local Window=NineUI.CreateWindow({ID="nineeyes",Title="NineEyes",TabIndicator=true,Width=1120,Height=760,Theme="Carbon",Language="en",Translations=uiTranslations,StartupSound=true,DeferOpen=true})
+local Window=NineUI.CreateWindow({ID="nineeyes",Title="NineEyes",TabIndicator=false,Width=1120,Height=760,Theme="Carbon",Language="en",Translations=uiTranslations,StartupSound=true,DeferOpen=true})
 startupWindow=Window
 local menuVisible=true
 local uiRootFrame=Window.Gui:FindFirstChildOfClass("Frame")
