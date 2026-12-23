@@ -1,11 +1,11 @@
 -- Startup errors are reported even if construction fails before the window opens.
 local startupWindow,settingsStartupWindow
 local startupOk,startupError=xpcall(function()
---// nine eyes v2.299 | by eye.9
+--// nine eyes v2.300 | by eye.9
 --// NineUI, ESP, Death Counter, FPS and network controls
 
 --// ================= SETTINGS =================
-local SCRIPT_VERSION = "2.299"
+local SCRIPT_VERSION = "2.300"
 local CONFIG_VERSION = 16
 
 local Settings = {
@@ -2210,6 +2210,7 @@ end
 local mainPage=page("Main")
 local playerListPage=page("Player List","users")
 local espPage=page("ESP")
+local detectionPage=page("Detection")
 local dcPage=page("Misc")
 local fpsPage=page("Optimization")
 local customPage=page("Customization")
@@ -2685,7 +2686,7 @@ espPage:SetPreview(function(host)
 end,240,{FullHeight=true})
 table.insert(UIRefreshers,function() if studio.updatePreview then studio.updatePreview() end end)
 -- Death Counter panel.
-local dcSec=section(dcPage,"Detection","Left")
+local dcSec=section(detectionPage,"Detection","Left")
 addToggle(dcSec,"Enable Detection",function() return Settings.DeathCounter_Enabled end,function(v) DC.Toggle(v) end)
 addToggle(dcSec,"Strong Skills Only",function() return Settings.DeathCounter_StrongOnly end,function(v) DC.SetStrongOnly(v) end)
 addColor(dcSec,"Indicator Color",function() return Settings.DeathCounter_Color end,function(v) Settings.DeathCounter_Color=v; dcUpdateSettings() end)
