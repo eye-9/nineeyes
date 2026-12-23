@@ -1,6 +1,6 @@
 -- NineEyes 2.303 | startup loader
 local function run()
-    local url="https://raw.githubusercontent.com/eye-9/nineeyes/main/NineEyesCore_2.303.lua"
+    local url="https://raw.githubusercontent.com/eye-9/nineeyes/c12e60a/NineEyesCore_2.303.lua"
     assert(type(loadstring)=="function","loadstring is unavailable")
     local source=game:HttpGet(url)
     assert(type(source)=="string" and #source>0,"Empty NineEyes response")
