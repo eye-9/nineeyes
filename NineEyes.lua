@@ -1,11 +1,11 @@
 -- Startup errors are reported even if construction fails before the window opens.
 local startupWindow,settingsStartupWindow
 local startupOk,startupError=xpcall(function()
---// nine eyes v2.296 | by eye.9
+--// nine eyes v2.297 | by eye.9
 --// NineUI, ESP, Death Counter, FPS and network controls
 
 --// ================= SETTINGS =================
-local SCRIPT_VERSION = "2.296"
+local SCRIPT_VERSION = "2.297"
 local CONFIG_VERSION = 16
 
 local Settings = {
@@ -21,7 +21,8 @@ local Settings = {
     Skeleton_Enabled=false, Skeleton_Color=Color3.fromRGB(255,255,255), Skeleton_Thickness=1,
     -- Highlight
     Highlight_Enabled=false, Highlight_FillColor=Color3.fromRGB(255,60,60), Highlight_OutlineColor=Color3.fromRGB(255,60,60),
-    Highlight_Transparency=0.5,
+    Highlight_Transparency=0.5, Highlight_OutlineOpacity=1, Highlight_DepthMode="AlwaysOnTop",
+    AdaptiveESP_Enabled=false, AdaptiveESP_Distance=250,
     -- Distance
     Distance_Enabled=false, Distance_Color=Color3.fromRGB(255,255,255), Distance_Size=12, Distance_Unit="m",
     -- Arrow
@@ -240,7 +241,8 @@ local function ESP(plr)
             hl.FillColor=Settings.Highlight_FillColor
             hl.OutlineColor=Settings.Highlight_OutlineColor
             hl.FillTransparency=1-Settings.Highlight_Transparency
-            hl.OutlineTransparency=0
+            hl.OutlineTransparency=1-math.clamp(Settings.Highlight_OutlineOpacity or 1,0,1)
+            hl.DepthMode=Settings.Highlight_DepthMode=="Occluded" and Enum.HighlightDepthMode.Occluded or Enum.HighlightDepthMode.AlwaysOnTop
         end
     end
 
@@ -250,10 +252,15 @@ local function ESP(plr)
             if Unloaded then return end
             local cam=workspace.CurrentCamera
             if not cam then return end
-            ensureHL()
-            if hl then hl.Enabled=Settings.Highlight_Enabled end
             local ch=plr.Character; local hum=ch and ch:FindFirstChild("Humanoid")
             local hrp=ch and ch:FindFirstChild("HumanoidRootPart"); local hd=ch and ch:FindFirstChild("Head")
+            local far=Settings.AdaptiveESP_Enabled and hrp~=nil and
+                (cam.CFrame.Position-hrp.Position).Magnitude>Settings.AdaptiveESP_Distance
+            ensureHL()
+            if hl then
+                hl.Enabled=Settings.Highlight_Enabled
+                hl.FillTransparency=far and 1 or 1-Settings.Highlight_Transparency
+            end
             if ch and hum and hrp and hd and hum.Health>0 then
                 local HP,onScr=cam:WorldToViewportPoint(hrp.Position)
                 if onScr then
@@ -272,7 +279,7 @@ local function ESP(plr)
                     local espColor=Settings.Box_Color
 
                     if Settings.Box_Enabled then
-                        local full=Settings.Box_Style=="Full"
+                        local full=far or Settings.Box_Style=="Full"
                         L.box.Visible=full; L.black.Visible=full
                         if full then
                             for _,d in ipairs(L.corners) do d.Visible=false end
@@ -308,7 +315,7 @@ local function ESP(plr)
                         for _,d in ipairs(L.cornerBlack) do d.Visible=false end
                     end
 
-                    if Settings.Tracer_Enabled or (Settings.PlayerTracers and Settings.PlayerTracers[tostring(plr.UserId)]) then
+                    if not far and (Settings.Tracer_Enabled or (Settings.PlayerTracers and Settings.PlayerTracers[tostring(plr.UserId)])) then
                         if Settings.Tracer_Origin=="Middle" then L.tracer.From=cam.ViewportSize*0.5; L.blacktracer.From=cam.ViewportSize*0.5
                         else L.tracer.From=Vector2.new(cam.ViewportSize.X*0.5,cam.ViewportSize.Y); L.blacktracer.From=Vector2.new(cam.ViewportSize.X*0.5,cam.ViewportSize.Y) end
                         if Settings.Tracer_FollowMouse then L.tracer.From=Vector2.new(mouse.X,mouse.Y+36); L.blacktracer.From=Vector2.new(mouse.X,mouse.Y+36) end
@@ -334,7 +341,7 @@ local function ESP(plr)
                             x1=x0+length; y1=y0
                             L.healthbar.From=Vector2.new(x0,y0); L.healthbar.To=Vector2.new(x1,y1)
                             L.greenhealth.From=Vector2.new(x0,y0); L.greenhealth.To=Vector2.new(x0+length*hr,y0)
-                            if Settings.Health_ShowText then
+                            if Settings.Health_ShowText and not far then
                                 L.healthtext.Position=Vector2.new(x0+length*hr+4,y0-7)
                             end
                         else
@@ -342,14 +349,14 @@ local function ESP(plr)
                             x1=x0; y1=y0-length
                             L.healthbar.From=Vector2.new(x0,y0); L.healthbar.To=Vector2.new(x1,y1)
                             L.greenhealth.From=Vector2.new(x0,y0); L.greenhealth.To=Vector2.new(x0,y0-length*hr)
-                            if Settings.Health_ShowText then
+                            if Settings.Health_ShowText and not far then
                                 L.healthtext.Position=Vector2.new(x0-Settings.Health_Text_OffsetX,y0-length*hr-6)
                             end
                         end
                         L.healthbar.Thickness=width*1.5
                         L.greenhealth.Thickness=width
                         L.greenhealth.Color=Color3.fromRGB(255,0,0):Lerp(Color3.fromRGB(0,255,0),hr)
-                        if Settings.Health_ShowText then
+                        if Settings.Health_ShowText and not far then
                             local txt
                             if Settings.Health_Text_Format=="PERCENT" then txt=math.floor(hr*100).."%"
                             elseif Settings.Health_Text_Format=="HP/MAX" then txt=math.floor(hum.Health).."/"..math.floor(hum.MaxHealth)
@@ -358,7 +365,7 @@ local function ESP(plr)
                             L.healthtext.Color=Settings.Health_Text_Color; L.healthtext.Outline=Settings.Health_Text_Outline
                             L.healthtext.Visible=true
                         else L.healthtext.Visible=false end
-                        local segmented=Settings.Health_Segmented==true
+                        local segmented=Settings.Health_Segmented==true and not far
                         L.greenhealth.Visible=not segmented and hr>0
                         L.healthbar.Visible=not segmented
                         local count=math.min(5,math.max(1,math.floor(length/4)))
@@ -396,9 +403,9 @@ local function ESP(plr)
                         if Settings.Name_Source=="Username" then nm=plr.Name
                         elseif Settings.Name_Source=="Both" and nm~=plr.Name then nm=nm.." (@"..plr.Name..")" end
                         local txt=nm
-                        if Settings.Name_Format=="Name [HP]" then txt=string.format("%s [%d]",nm,math.floor(hum.Health))
-                        elseif Settings.Name_Format=="Name [Dist]" then txt=string.format("%s [%s]",nm,distStr)
-                        elseif Settings.Name_Format=="Name [HP] [Dist]" then txt=string.format("%s [%d] [%s]",nm,math.floor(hum.Health),distStr) end
+                        if not far and Settings.Name_Format=="Name [HP]" then txt=string.format("%s [%d]",nm,math.floor(hum.Health))
+                        elseif not far and Settings.Name_Format=="Name [Dist]" then txt=string.format("%s [%s]",nm,distStr)
+                        elseif not far and Settings.Name_Format=="Name [HP] [Dist]" then txt=string.format("%s [%d] [%s]",nm,math.floor(hum.Health),distStr) end
                         L.nametext.Text=txt; L.nametext.Size=Settings.Name_Size
                         local nameColor=Settings.Name_Color
                         local savedNameColor=Settings.PlayerNameColors and Settings.PlayerNameColors[tostring(plr.UserId)]
@@ -412,7 +419,7 @@ local function ESP(plr)
                         L.nametext.Visible=true
                     else L.nametext.Visible=false end
 
-                    if Settings.Skeleton_Enabled then
+                    if Settings.Skeleton_Enabled and not far then
                         local function w2v(p) local v=cam:WorldToViewportPoint(p); return Vector2.new(v.X,v.Y) end
                         local parts={Head=ch:FindFirstChild("Head"),UpperTorso=ch:FindFirstChild("UpperTorso") or ch:FindFirstChild("Torso"),
                             LowerTorso=ch:FindFirstChild("LowerTorso"),LeftUpperArm=ch:FindFirstChild("LeftUpperArm") or ch:FindFirstChild("Left Arm"),
@@ -432,7 +439,7 @@ local function ESP(plr)
                         L.sk_ll.Visible=false; L.sk_rl.Visible=false
                     end
 
-                    if Settings.Distance_Enabled then
+                    if Settings.Distance_Enabled and not far then
                         L.disttext.Text=distStr; L.disttext.Size=Settings.Distance_Size
                         L.disttext.Color=Settings.Distance_Color
                         L.disttext.Position=Vector2.new(HP.X-DY,boxBot+4)
@@ -443,7 +450,7 @@ local function ESP(plr)
                     Visibility(false,L)
                     for _,d in ipairs(L.corners) do d.Visible=false end
                     for _,d in ipairs(L.cornerBlack) do d.Visible=false end
-                    if Settings.Arrow_Enabled then
+                    if Settings.Arrow_Enabled and not far then
                         local delta=hrp.Position-cam.CFrame.Position
                         if delta.Magnitude<0.001 then L.arrow.Visible=false; return end
                         local dir=delta.Unit
@@ -1825,6 +1832,8 @@ local function loadConfig(name)
         end
     end
     Settings.Health_Fixed_Height=math.clamp(Settings.Health_Fixed_Height,10,20)
+    Settings.AdaptiveESP_Distance=math.clamp(Settings.AdaptiveESP_Distance,25,1000)
+    Settings.Highlight_OutlineOpacity=math.clamp(Settings.Highlight_OutlineOpacity,0,1)
     DC.SetStrongOnly(Settings.DeathCounter_StrongOnly)
     DC.Toggle(Settings.DeathCounter_Enabled)
     local modules=data.modules or {}
@@ -2052,7 +2061,7 @@ local uiTranslations={
 
 -- NineUI is loaded separately from the repository. Pin the rollback commit
 -- so a cached main URL cannot serve an incompatible API.
-local uiUrl="https://raw.githubusercontent.com/eye-9/nineUI/f67c4ddb5ecb63c383d570fc84e5ed5e337cb8ad/NineUI.lua"
+local uiUrl="https://raw.githubusercontent.com/eye-9/nineUI/dc3835be92794d9c2937e4bfaccfe50011fe76ae/NineUI.lua"
 local uiChunk,uiError=loadstring(game:HttpGet(uiUrl))
 assert(uiChunk,uiError)
 local NineUI=uiChunk()
@@ -2602,46 +2611,129 @@ addDropdown(otherESPSec,"Tracer Origin",{"Bottom","Middle"},function() return Se
 addToggle(otherESPSec,"Follow Mouse",function() return Settings.Tracer_FollowMouse end,function(v) Settings.Tracer_FollowMouse=v; if studio.updatePreview then studio.updatePreview() end end)
 addToggle(otherESPSec,"Skeleton",function() return Settings.Skeleton_Enabled end,function(v) Settings.Skeleton_Enabled=v; if studio.updatePreview then studio.updatePreview() end end,"esp/skeleton",true)
 addColor(otherESPSec,"Skeleton Color",function() return Settings.Skeleton_Color end,function(v) Settings.Skeleton_Color=v; if studio.updatePreview then studio.updatePreview() end end)
-addToggle(otherESPSec,"Highlight",function() return Settings.Highlight_Enabled end,function(v) Settings.Highlight_Enabled=v; if studio.updatePreview then studio.updatePreview() end end)
-addColor(otherESPSec,"Highlight Fill",function() return Settings.Highlight_FillColor end,function(v) Settings.Highlight_FillColor=v; if studio.updatePreview then studio.updatePreview() end end)
-addColor(otherESPSec,"Highlight Outline",function() return Settings.Highlight_OutlineColor end,function(v) Settings.Highlight_OutlineColor=v; if studio.updatePreview then studio.updatePreview() end end)
-addSlider(otherESPSec,"Highlight Opacity",0,1,0.05,function() return Settings.Highlight_Transparency end,function(v) Settings.Highlight_Transparency=v; if studio.updatePreview then studio.updatePreview() end end)
+local chamsSec=section(espPage,"Chams","Right")
+addToggle(chamsSec,"Enable Chams",function() return Settings.Highlight_Enabled end,function(v) Settings.Highlight_Enabled=v; if studio.updatePreview then studio.updatePreview() end end)
+addColor(chamsSec,"Fill Color",function() return Settings.Highlight_FillColor end,function(v) Settings.Highlight_FillColor=v; if studio.updatePreview then studio.updatePreview() end end)
+addColor(chamsSec,"Outline Color",function() return Settings.Highlight_OutlineColor end,function(v) Settings.Highlight_OutlineColor=v; if studio.updatePreview then studio.updatePreview() end end)
+addSlider(chamsSec,"Fill Opacity",0,1,0.05,function() return Settings.Highlight_Transparency end,function(v) Settings.Highlight_Transparency=v; if studio.updatePreview then studio.updatePreview() end end)
+addSlider(chamsSec,"Outline Opacity",0,1,0.05,function() return Settings.Highlight_OutlineOpacity end,function(v) Settings.Highlight_OutlineOpacity=v; if studio.updatePreview then studio.updatePreview() end end)
+addDropdown(chamsSec,"Depth Mode",{"AlwaysOnTop","Occluded"},function() return Settings.Highlight_DepthMode end,function(v) Settings.Highlight_DepthMode=v end)
 addToggle(otherESPSec,"Offscreen Arrow",function() return Settings.Arrow_Enabled end,function(v) Settings.Arrow_Enabled=v; if studio.updatePreview then studio.updatePreview() end end)
 addColor(otherESPSec,"Arrow Color",function() return Settings.Arrow_Color end,function(v) Settings.Arrow_Color=v; if studio.updatePreview then studio.updatePreview() end end)
 
 -- Preview only the local avatar; no other players are sampled.
+local previewDistance=100
 espPage:SetPreview(function(host)
-    local preview=NineUI.CreateMannequinPreview(host)
+    local scroll=Instance.new("ScrollingFrame")
+    scroll.Size=UDim2.fromScale(1,1); scroll.BackgroundTransparency=1
+    scroll.BorderSizePixel=0; scroll.ScrollBarThickness=3
+    scroll.CanvasSize=UDim2.new(); scroll.AutomaticCanvasSize=Enum.AutomaticSize.Y; scroll.Parent=host
+    local body=Instance.new("Frame")
+    body.Size=UDim2.new(1,-6,0,0); body.AutomaticSize=Enum.AutomaticSize.Y
+    body.BackgroundTransparency=1; body.Parent=scroll
+    local layout=Instance.new("UIListLayout")
+    layout.Padding=UDim.new(0,6); layout.Parent=body
+    local avatar=Instance.new("Frame")
+    avatar.Size=UDim2.new(1,0,0,210); avatar.BackgroundColor3=Color3.fromRGB(38,41,43)
+    avatar.BorderSizePixel=0; avatar.Parent=body
+    local preview=NineUI.CreateMannequinPreview(avatar)
+    local function caption(text,height)
+        local label=Instance.new("TextLabel")
+        label.Size=UDim2.new(1,-8,0,height); label.BackgroundTransparency=1
+        label.Text=text; label.TextColor3=Color3.fromRGB(235,235,240)
+        label.Font=Enum.Font.GothamMedium; label.TextSize=12
+        label.TextXAlignment=Enum.TextXAlignment.Left; label.Parent=body
+        return label
+    end
+    caption("General ESP",22)
+    local toggle=Instance.new("TextButton")
+    toggle.Size=UDim2.new(1,-4,0,28); toggle.Font=Enum.Font.GothamMedium
+    toggle.TextSize=12; toggle.TextColor3=Color3.new(1,1,1); toggle.Parent=body
+    local syncControls
+    local function slider(label,minv,maxv,step,get,set)
+        local title=caption("",18)
+        local bar=Instance.new("TextButton")
+        bar.Size=UDim2.new(1,-8,0,12); bar.BackgroundColor3=Color3.fromRGB(53,56,59)
+        bar.BorderSizePixel=0; bar.Text=""; bar.AutoButtonColor=false; bar.Parent=body
+        local fill=Instance.new("Frame")
+        fill.BackgroundColor3=Color3.fromRGB(180,181,201); fill.BorderSizePixel=0; fill.Parent=bar
+        local function sync()
+            local v=get()
+            title.Text=label.."  "..tostring(v)
+            fill.Size=UDim2.fromScale((v-minv)/(maxv-minv),1)
+        end
+        local dragging=false
+        local function update(x)
+            local f=math.clamp((x-bar.AbsolutePosition.X)/math.max(1,bar.AbsoluteSize.X),0,1)
+            set(math.clamp(minv+math.floor(f*(maxv-minv)/step+0.5)*step,minv,maxv))
+            sync()
+        end
+        bar.InputBegan:Connect(function(input)
+            if input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch then
+                dragging=input; update(input.Position.X)
+            end
+        end)
+        track(UIS.InputChanged:Connect(function(input)
+            if dragging and (input==dragging or input.UserInputType==Enum.UserInputType.MouseMovement) then update(input.Position.X) end
+        end))
+        track(UIS.InputEnded:Connect(function(input)
+            if input==dragging then dragging=false end
+        end))
+        sync()
+        return sync
+    end
+    local refreshDistance=slider("Adaptive distance (studs)",25,1000,25,function() return Settings.AdaptiveESP_Distance end,
+        function(v)
+            Settings.AdaptiveESP_Distance=v
+            if studio.updatePreview then studio.updatePreview() end
+        end)
+    local refreshPreview=slider("Preview distance (studs)",0,1000,25,function() return previewDistance end,
+        function(v) previewDistance=v; if studio.updatePreview then studio.updatePreview() end end)
+    syncControls=function()
+        toggle.Text=Settings.AdaptiveESP_Enabled and "Adaptive ESP  ON" or "Adaptive ESP  OFF"
+        toggle.BackgroundColor3=Settings.AdaptiveESP_Enabled and Color3.fromRGB(75,88,103) or Color3.fromRGB(47,50,53)
+        refreshDistance(); refreshPreview()
+    end
+    toggle.Activated:Connect(function()
+        Settings.AdaptiveESP_Enabled=not Settings.AdaptiveESP_Enabled
+        syncControls()
+        if studio.updatePreview then studio.updatePreview() end
+    end)
+    syncControls()
+    table.insert(UIRefreshers,syncControls)
     preview:SetCharacter(player.Character)
     track(player.CharacterAdded:Connect(function(character) preview:SetCharacter(character) end))
     if player.CharacterAppearanceLoaded then
         track(player.CharacterAppearanceLoaded:Connect(function(character) preview:SetCharacter(character) end))
     end
     studio.updatePreview=function()
+        local far=Settings.AdaptiveESP_Enabled and previewDistance>Settings.AdaptiveESP_Distance
         preview:SetOptions({
+            PreviewScale=1+previewDistance/200,
             Outline=Settings.Box_Enabled,OutlineColor=Settings.Box_Color,
-            BoxStyle=Settings.Box_Style,BoxSize=Settings.Box_Size_Mult,CornerLength=Settings.Box_CornerLength,
+            BoxStyle=far and "Full" or Settings.Box_Style,BoxSize=Settings.Box_Size_Mult,CornerLength=Settings.Box_CornerLength,
             Thickness=Settings.Box_Thickness,Transparency=1-Settings.Box_Transparency,
             Name=Settings.Name_Enabled,NameText=(Settings.Name_Source=="Username" and player.Name or Settings.Name_Source=="Both" and (player.DisplayName.." (@"..player.Name..")") or player.DisplayName),
             NameColor=Settings.Name_Color,NameSize=Settings.Name_Size,
             NameX=Settings.Name_OffsetX,NameY=Settings.Name_OffsetY,
-            NameOutline=Settings.Name_Outline,NameFormat=Settings.Name_Format,
-            Distance=Settings.Distance_Enabled,DistanceColor=Settings.Distance_Color,
+            NameOutline=Settings.Name_Outline,NameFormat=far and "Name" or Settings.Name_Format,
+            Distance=Settings.Distance_Enabled and not far,DistanceColor=Settings.Distance_Color,
             DistanceSize=Settings.Distance_Size,DistanceText="24 "..Settings.Distance_Unit,
-            Health=Settings.Health_Enabled,HealthWidth=Settings.Health_Width,HealthSegmented=Settings.Health_Segmented,
+            Health=Settings.Health_Enabled,HealthWidth=Settings.Health_Width,HealthSegmented=Settings.Health_Segmented and not far,
             HealthLength=Settings.Health_Fixed_Height,HealthOrientation=Settings.Health_Orientation,
             HealthX=Settings.Health_OffsetX,HealthY=Settings.Health_OffsetY,
-            HealthText=Settings.Health_ShowText,HealthFormat=Settings.Health_Text_Format,
+            HealthText=Settings.Health_ShowText and not far,HealthFormat=Settings.Health_Text_Format,
             Highlight=Settings.Highlight_Enabled,HighlightFill=Settings.Highlight_FillColor,
-            HighlightOutline=Settings.Highlight_OutlineColor,HighlightOpacity=Settings.Highlight_Transparency,
-            Skeleton=Settings.Skeleton_Enabled,SkeletonColor=Settings.Skeleton_Color,
+            HighlightOutline=Settings.Highlight_OutlineColor,HighlightOpacity=far and 0 or Settings.Highlight_Transparency,
+            HighlightOutlineOpacity=Settings.Highlight_OutlineOpacity,
+            Skeleton=Settings.Skeleton_Enabled and not far,SkeletonColor=Settings.Skeleton_Color,
             SkeletonThickness=Settings.Skeleton_Thickness,
-            Tracer=Settings.Tracer_Enabled,TracerColor=Settings.Tracer_Color,
+            Tracer=Settings.Tracer_Enabled and not far,TracerColor=Settings.Tracer_Color,
             TracerThickness=Settings.Tracer_Thickness,TracerOrigin=Settings.Tracer_Origin
         })
     end
     studio.updatePreview()
-end,240)
+end,240,{FullHeight=true})
 table.insert(UIRefreshers,function() if studio.updatePreview then studio.updatePreview() end end)
 -- Death Counter panel.
 local dcSec=section(dcPage,"Detection","Left")
